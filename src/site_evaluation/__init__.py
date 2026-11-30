@@ -4,7 +4,7 @@ site_evaluation: run, score and calibrate nencarta (ARC + curve2flood) flood map
     from site_evaluation import Runner, settings, sites, params, results
     if __name__ == "__main__":
         settings.use("~/site_evaluation/settings.yaml")      # required first; there is no default
-        with Runner("fldpln", workers=30) as r:
+        with Runner("fldpln") as r:     # workers and threads: config.parallel
             recs = r.evaluate({"n_water": 0.05}, sites.select_sites(["Wabash"]), tag="test")
 
 Every model argument, its default and its search range, the DEM and the results folder are in the settings file,

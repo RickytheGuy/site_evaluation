@@ -108,7 +108,7 @@ def stalled(gain: float | None, min_gain: float) -> bool:
     return gain is not None and (gain <= 0 or gain < min_gain - 1e-9)
 
 
-def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000, jobs: int = 3, workers: int = 30,
+def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000, jobs: int = 3, workers: int | None = None,
                startup: int = 50, seed: int = 0, fixed: dict | None = None, enqueue: list[dict] | None = None,
                patience: int = 200, min_gain: float = 0.01, log=print) -> dict:
     """A global optuna study (resumed if it exists). Returns the best trial's parameters.
@@ -150,6 +150,8 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
         log(f"Study {name} has stopped improving: {why(gain)}. A larger --patience (0: none) continues it.")
         todo = 0
     with Runner(mapper, workers) as runner, progress.Progress(max(todo, 0), f"optuna {name}", "trial", log) as bar:
+        if todo > 0:
+            bar.write(f"[{_stamp()}] {runner.workers} workers x {runner.threads} numba threads, {jobs} trials in flight")
         def objective(trial):
             p = _suggest(trial, mapper, fixed)
             t = time.time()
@@ -228,7 +230,7 @@ def best_so_far(mapper: str, fixed: dict | None = None) -> dict:
 class Evaluator:
     """Scores parameter sets on every site, a few sets in flight at once, and logs each to explore_<mapper>.jsonl."""
 
-    def __init__(self, mapper: str, workers: int = 30, jobs: int = 3, log=print):
+    def __init__(self, mapper: str, workers: int | None = None, jobs: int = 3, log=print):
         self.mapper, self.jobs, self._log = mapper, jobs, log
         self.runner = Runner(mapper, workers)
         self.t0, self.count, self.best = time.time(), 0, -1.0
@@ -525,7 +527,7 @@ class SiteSearch:
 
 def run_persite(mapper: str, base: dict, run: str, site_list: list[str], names: list[str] | None = None,
                 searches: tuple[str, ...] = ("tpe", "own"), budget: int = 150, startup: int = 24, n_sobol: int = 64,
-                workers: int = 30, seed: int = 0, log=print) -> None:
+                workers: int | None = None, seed: int = 0, log=print) -> None:
     base = params.complete(base, mapper)
     reduced = reduced_space(mapper)
     names = names or list(reduced)
@@ -545,4 +547,4 @@ def run_persite(mapper: str, base: dict, run: str, site_list: list[str], names: 
             bar.update()
 
         # each search has one evaluation in flight at a time, so keep enough searches going to fill the pool
-        progress.thread_map(job, jobs, 3 * workers, bar.write, finish_running=False)
+        progress.thread_map(job, jobs, 3 * runner.workers, bar.write, finish_running=False)

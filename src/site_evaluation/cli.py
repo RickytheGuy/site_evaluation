@@ -71,7 +71,8 @@ def cmd_run(a):
           flush=True)
     from .progress import Progress
     t0 = time.time()
-    with Runner(a.mapper, min(a.workers, len(site_list))) as runner, Progress(len(site_list), tag, "site") as bar:
+    workers = min(config.parallel(a.mapper, a.workers)[0], len(site_list))
+    with Runner(a.mapper, workers) as runner, Progress(len(site_list), tag, "site") as bar:
         def done(site, rec):
             if not a.quiet or not rec["ok"]:
                 err = "" if rec["ok"] else "  " + rec.get("error", "")[:150]
@@ -327,8 +328,15 @@ def cmd_plot(a):
 
 SETTINGS_HELP = "the settings file (required, before or after the command): model arguments, DEM, results folder"
 RESULTS_HELP = "a results folder instead of the settings file's, for this command"
-WORKERS_HELP = (f"worker processes (default {config.WORKERS}, one per core; past ~16 on this machine they share the "
-                "memory bandwidth and finish little sooner; each holds 0.6-2.5 GB)")
+WORKERS_HELP = ("worker processes (default: config.PARALLEL's for the DEM and mapper, 8-16 here; past ~16 they share "
+                "the memory bandwidth and only slow each other; each holds 0.6-2.5 GB)")
+THREADS_HELP = ("numba threads per worker (default: config.PARALLEL's, 1-4, at most the cores over the workers); only "
+                "curve2flood's kernel spread uses them")
+
+
+def _add_workers(p) -> None:
+    p.add_argument("--workers", type=int, default=None, help=WORKERS_HELP)
+    p.add_argument("--threads", type=int, default=None, help=THREADS_HELP)
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="site-eval", description=__doc__,
@@ -359,7 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--params", help="preset, JSON file or JSON string (default: the settings file's defaults)")
     p.add_argument("--sites", nargs="*")
     p.add_argument("--stages", default="all", help="'all' (default) or k stages per site, evenly spread")
-    p.add_argument("--workers", type=int, default=config.WORKERS, help=WORKERS_HELP)
+    _add_workers(p)
     p.add_argument("--tag", help="name of the run (default run_<date>_<time>)")
     p.add_argument("--keep", action="store_true", help="keep the flood maps (results/maps/<mapper>/<tag>)")
     p.add_argument("--quiet", action="store_true", help="only failed sites and the summary")
@@ -368,7 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("attributes", help="ARC's reach attributes of every site (runs each once)")
     common(p)
     p.add_argument("--params")
-    p.add_argument("--workers", type=int, default=8)
+    _add_workers(p)
     p.set_defaults(func=cmd_attributes)
 
     p = sub.add_parser("optimize", help="calibrate: optuna, sobol, cma, coord, profile, switches, persite")
@@ -377,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
     def opt(name, help_):
         q = osub.add_parser(name, help=help_)
         common(q, digits=False)
-        q.add_argument("--workers", type=int, default=config.WORKERS, help=WORKERS_HELP)
+        _add_workers(q)
         q.add_argument("--seed", type=int, default=0)
         return q
 
@@ -459,8 +467,9 @@ def build_parser() -> argparse.ArgumentParser:
                                                             "identifiable (default 5; see the positive control)")
     p.add_argument("--prefer", nargs="*", help="keep these first in the identifiable subset (e.g. n over slope)")
     p.add_argument("--sites", nargs="*", help="default: the calibration sites")
-    p.add_argument("--workers", type=int, default=config.WORKERS,
+    p.add_argument("--workers", type=int, default=None,
                    help=WORKERS_HELP + "; each always has a site to run (the parameter sets in flight aren't capped)")
+    p.add_argument("--threads", type=int, default=None, help=THREADS_HELP)
     p.add_argument("--dry-run", action="store_true", help="list the candidates and the number of runs")
     p.set_defaults(func=cmd_sensitivity)
 
@@ -505,6 +514,8 @@ def main(argv: list[str] | None = None) -> None:
                  "site-eval --settings ~/site_evaluation/settings.yaml " + (a.command or "..."))
     if a.results:
         config.RESULTS_OVERRIDE = Path(a.results).expanduser().resolve()
+    if getattr(a, "threads", None):
+        config.THREADS_OVERRIDE = a.threads
     from . import settings
     try:
         settings.use(a.settings)

@@ -46,10 +46,17 @@ def _claim_slot(mapper: str) -> Path:
     raise RuntimeError("no free working copy")
 
 
-def _init_worker(mapper: str, settings_path: str) -> None:
+def _init_worker(mapper: str, settings_path: str, threads: int = 1) -> None:
     global _SLOT
     import sys
     import warnings
+    # numba's threads, before anything imports numba: a forkserver child has the environment the fork server started
+    # with, which an earlier Runner of this process may have set to another count
+    for var in pipeline.NUMBA_THREAD_VARS:
+        os.environ[var] = str(threads)
+    if "numba" in sys.modules:               # imported by the fork server itself: as many as it allows
+        import numba
+        numba.set_num_threads(min(threads, numba.config.NUMBA_NUM_THREADS))
     progress.worker_init()                   # Ctrl-C is the main process's; exit when it does
     sys.stdout = open(os.devnull, "w")       # nencarta's progress display; errors come back in the records
     settings.use(settings_path)
@@ -193,18 +200,19 @@ class Runner:
     from several threads at once. Use it as a context manager, under ``if __name__ == "__main__":`` in a script
     (the workers start with forkserver)."""
 
-    def __init__(self, mapper: str, workers: int | None = None):
+    def __init__(self, mapper: str, workers: int | None = None, threads: int | None = None):
+        """workers and numba threads per worker: config.parallel's for this DEM and mapper unless given."""
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
         if mapper not in config.MAPPERS:
             raise ValueError(f"mapper must be one of {list(config.MAPPERS)}")
-        pipeline.worker_environment()
         self.mapper = mapper
-        self.workers = workers or config.WORKERS
+        self.workers, self.threads = config.parallel(mapper, workers, threads)
+        pipeline.worker_environment(self.threads)
         # A worker is replaced after config.WORKER_RUNS runs: the processes grow from run to run
         self.pool = ProcessPoolExecutor(self.workers, mp_context=mp.get_context("forkserver"),
                                         initializer=_init_worker,
-                                        initargs=(mapper, str(settings.current().path)),
+                                        initargs=(mapper, str(settings.current().path), self.threads),
                                         max_tasks_per_child=config.WORKER_RUNS)
         self.archive = Archive(mapper)
         self._checked: set[str] = set()

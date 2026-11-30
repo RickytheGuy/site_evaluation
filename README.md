@@ -237,12 +237,35 @@ Ctrl-C stops a command cleanly:
 
 ### Speed and memory
 
-- **Workers.** `run`, `optimize` and `sensitivity` use a worker per core (32 here) unless `--workers` says otherwise.
-  On this machine (i9-13900: 8 performance cores of 2 threads, 16 efficiency cores, two memory channels) the runs are
-  bound by memory bandwidth: with every worker kept busy, USGS site runs went through at 1.27 a second on 8 workers,
-  1.50 on 12, 1.61 on 16 and 1.65 on 30. Past ~16 workers every core is busy but each run is slower by about as much,
-  so a study finishes only a few percent sooner. A fresh worker holds 0.6 GB between runs and 2.2 GB running
-  Harrisburg on USGS 3DEP.
+- **Workers and threads, chosen per DEM and mapper.** `run`, `optimize`, `sensitivity` and `attributes` use
+  `config.PARALLEL`'s worker processes and numba threads per worker for the settings file's DEM and the mapper, and
+  print the choice:
+
+  | | fldpln | kernel |
+  |---|---|---|
+  | USGS | 16 × 1 | 8 × 4 |
+  | GEM15 | 16 × 1 | 16 × 2 |
+  | every other DEM (30 m) | 16 × 1 | 16 × 1 |
+
+  - Overrides: `--workers N` keeps the table's threads, but no more than the cores spread over N workers, so
+    `--workers 32` runs one thread each. `--threads N` sets them outright.
+  - Why fewer workers: on this machine (i9-13900: 8 performance cores of 2 threads and 16 efficiency cores, sharing
+    two memory channels) the runs are bound by memory bandwidth. Past ~16 runs at once, a run only slows the others.
+    16 workers did the same work as 32 in the same time with half the CPU idle, and 32 were 11-20% slower on USGS.
+  - Why threads only there: only curve2flood's kernel spread uses numba's threads, and only on the fine DEMs is it most
+    of a run. GDAL, polars and BLAS stay at one thread, because GDAL's threaded decoding of the per-run bathymetry DEM
+    made runs 20-25% slower. The maps are bit-identical whatever the workers and threads.
+  - Measured 2026-11-30 against 32 workers × 1 thread, at the defaults (`~/scripts/profiling/report.md`):
+
+    | DEM, mapper | setting | screen-like | calibration-like (3 sets in flight) |
+    |---|---|---|---|
+    | USGS kernel | 8 × 4 | 458 → 215 s for 3 sets | 956 → 397 s for 6 sets |
+    | GEM15 kernel | 16 × 2 | 126 → 174 sets/h | 179 → 130 s |
+    | USGS fldpln | 16 × 1 | 120 → 141 sets/h | with `iterative_spill`, 259 → 226 s |
+    | GEM15 fldpln | 16 × 1 | 225 → 254 sets/h | 96 → 83 s |
+    | 30 m DEMs | 16 × 1 | the same or up to 8% faster | the same |
+
+  - Memory: a fresh worker holds 0.6 GB between runs and 2.2 GB running Harrisburg on USGS 3DEP.
 - **Workers that grow.** In the USGS screening of 2026-11-20 the median run peaked at 1.6 GB in the first 20 minutes
   and at 3.2 GB four hours later (4.9 GB on Harrisburg), on the same sites and settings. Nothing was kept: glibc gives
   each thread that allocates a malloc arena of its own, a worker's native threads (polars, GDAL, ...) made about 70,
@@ -252,8 +275,17 @@ Ctrl-C stops a command cleanly:
   time. As a guard, a worker is also replaced by a fresh process after 50 runs (`config.WORKER_RUNS`; about 2.7 s each
   time), and every run starts by handing the memory the last one freed back to the system (ARC's
   `release_freed_memory`).
-- **A USGS run** of a median site takes about 2.5 s alone and Harrisburg about 19 s (ARC 7 s, maps 4.5 s, FLDPLN
-  library 1.7 s, scoring 0.7 s); a few times that when every worker is busy. All 85 sites at the defaults: 28 s.
+- **A run alone** (2026-11-30, the defaults):
+  - USGS FLDPLN: a median site takes 1.9 s and Harrisburg 14 s (ARC 6.4 s, maps 4.3 s, FLDPLN library 2.2 s,
+    scoring 0.7 s). All 81 calibration sites take 136 s.
+  - USGS kernel: Harrisburg takes 71 s at one thread (64 s of it the kernel spread) and 25 s at four threads.
+  - FABDEM: all 81 sites take 27 s (FLDPLN) or 34 s (kernel).
+  - A busy pool multiplies these by 2-11×.
+  - The hot spots, with file:line, are in `~/scripts/profiling/report.md`.
+- **Scoring** counts each stage's table in one pass when the flood map and the reference are integer rasters without
+  NoData (`scoring._count_kernel`). It lists each site's reference folder once per process (`sites._reference_index`).
+  The counts are the same as the general path's on all 7,043 maps checked; scoring is 1.03-1.26× as fast alone, and
+  1.4× on Harrisburg.
 - **numba's compiled code** is kept in `~/.cache/site_evaluation/numba/<code version>`, a folder for each version of
   the ARC, curve2flood and nencarta sources. numba recompiles a cached function only when its own file changes, not
   when a jitted function it calls from another file does, and such a stale build crashed Harrisburg (a segmentation

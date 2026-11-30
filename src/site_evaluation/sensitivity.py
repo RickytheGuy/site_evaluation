@@ -237,7 +237,7 @@ class Study:
         self.specs = specs_of(self.header)
         self.sites: list[str] = self.header["sites"]
 
-    def run(self, points: list[dict], workers: int, log=print, desc: str = "runs") -> None:
+    def run(self, points: list[dict], workers: int | None, log=print, desc: str = "runs") -> None:
         """Run the points not run yet, keeping every worker busy: whenever fewer than two site runs per worker are
         waiting or running, the next point's sites go in, largest DEM first. A point held up by one slow site so
         doesn't leave the other workers idle, and the number of points in flight isn't capped. Each point is saved as
@@ -251,6 +251,7 @@ class Study:
         order = sites.largest_first(self.sites)
         log(f"[{_stamp()}] {len(todo)} runs of {len(self.sites)} sites ({len(points) - len(todo)} done before)")
         with Runner(self.mapper, workers) as runner, progress.Progress(len(todo), desc, "run", log) as bar:
+            bar.write(f"[{_stamp()}] {runner.workers} workers x {runner.threads} numba threads")
             before = next((r["code"] for r in reversed(self.rows.values()) if r.get("code")), None)
             if before and before != runner.archive.code:
                 changed = ", ".join(f"{k} {before.get(k)} -> {v}" for k, v in runner.archive.code.items()
@@ -403,7 +404,7 @@ NEEDS_MORE = ("undecided", "undecided (sites)", "never active")
 
 
 def more_trajectories(study: Study, specs: dict, mapper: str, r: int, max_trajectories: int, threshold: float,
-                      workers: int, log=print) -> None:
+                      workers: int | None, log=print) -> None:
     """Rounds of more trajectories for the parameters that need them: run the rounds planned before (a stopped one
     continues), then, while some parameter is undecided (on the mean or the sites) or never active, and moved by
     fewer than max_trajectories trajectories, plan another round of r trajectories (fewer near the cap) that moves
@@ -734,7 +735,7 @@ def print_summary(df: pd.DataFrame, res: dict | None, threshold: float, counts: 
 def run(mapper: str, name: str | None = None, trajectories: int = 20, seed: int = 0, threshold: float = 0.01,
         stage: str = "both", only: list[str] | None = None, identify: list[str] | None = None,
         reference: str | None = None, step: float = 0.1, gamma_crit: float = 5.0, prefer: list[str] | None = None,
-        site_list: list[str] | None = None, workers: int = 30, dry_run: bool = False,
+        site_list: list[str] | None = None, workers: int | None = None, dry_run: bool = False,
         digits: int = 2, max_trajectories: int = 60, log=None) -> None:
     from . import sites
     log = log or (lambda *x: print(*x, flush=True))

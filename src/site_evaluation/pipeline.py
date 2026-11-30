@@ -28,10 +28,19 @@ SYNC_EXCLUDES = ["VDT/*", "FLDPLN/*fldpln_library*", "Bathymetry/*ARC_Bathy*", "
 CACHE_SETTINGS = ".settings.json"
 
 
-def worker_environment() -> None:
-    """One thread per worker for numba, BLAS, polars and arrow, a fixed string hash (nencarta's make_land_cover
-    warps the ESA WorldCover tiles in the order of a Python set), two malloc arenas, and numba's cache folder for
-    this code (numba_cache_dir). Set before the worker processes start.
+#: The variables that give numba's parallel functions their threads (its OpenMP layer also reads the OMP ones)
+NUMBA_THREAD_VARS = ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT")
+
+
+def worker_environment(threads: int = 1) -> None:
+    """`threads` threads per worker for numba (config.parallel) and one for BLAS, polars, arrow and GDAL, a fixed
+    string hash (nencarta's make_land_cover warps the ESA WorldCover tiles in the order of a Python set), two malloc
+    arenas, and numba's cache folder for this code (numba_cache_dir). Set before the worker processes start (and the
+    numba threads again in each worker, runner._init_worker: a fork server keeps the environment it started with).
+
+    Only numba's threads help (curve2flood's kernel spread); GDAL's threaded decoding of the per-run bathymetry DEM
+    (LZW, one-row strips, read again for every stage) made the runs 20-25% slower (2026-11-30). The maps are the same
+    whatever the threads.
 
     The arenas: glibc gives each thread that allocates an arena of its own, and a worker's native threads (polars,
     GDAL and others) made about 70. The memory a run frees is scattered over them and isn't handed back, so a worker
@@ -42,6 +51,8 @@ def worker_environment() -> None:
                 "POLARS_MAX_THREADS", "RAYON_NUM_THREADS", "NUMEXPR_NUM_THREADS", "GDAL_NUM_THREADS",
                 "ARROW_IO_THREADS", "OMP_THREAD_LIMIT"):
         os.environ[var] = "1"
+    for var in NUMBA_THREAD_VARS:
+        os.environ[var] = str(threads)
     os.environ.setdefault("PYTHONHASHSEED", "0")
     os.environ.setdefault("MALLOC_ARENA_MAX", "2")
     os.environ["NUMBA_CACHE_DIR"] = str(numba_cache_dir())

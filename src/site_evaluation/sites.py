@@ -229,25 +229,43 @@ def _stage_candidates(stem: str) -> tuple[float | None, set[float]]:
     return primary, every
 
 
+@lru_cache(maxsize=256)
+def _reference_index(folder: str) -> tuple[tuple[str, float | None, frozenset[float]], ...]:
+    """A reference folder's raster files with the numbers their names can be read as (_stage_candidates), sorted.
+    Read once per folder in a process: scoring asks for every stage of a site in each run, and listing and parsing the
+    folder for each stage was a tenth to a third of scoring's time (2026-11-30)."""
+    files = sorted(f for f in glob.glob(os.path.join(folder, "*")) if Path(f).suffix.lower() in RASTER_SUFFIXES)
+    out = []
+    for f in files:
+        primary, every = _stage_candidates(_stem(f))
+        out.append((f, primary, frozenset(every)))
+    return tuple(out)
+
+
+def _isclose(a: float, b: float) -> bool:
+    """np.isclose(a, b) for two finite numbers (its default tolerances), without NumPy's per-call cost."""
+    return abs(a - b) <= 1e-08 + 1e-05 * abs(b)
+
+
 def reference_map(site: str, stage: str, dem: str | None = None) -> str:
     """
     The reference map of a stage, matched by the stage's numeric value: zero padding ('boirivid_03'), decimals
     ('glinil13_2'), constant suffixes ('elev_693_8'), doubled extensions ('PawtuxetRI_9.tif.tif') and embedded text
     all resolve. Substring matching once scored Pawtuxet's stage 9 against its stage 19 map. An ambiguous stage
-    raises.
+    raises. The folder is listed once per process (_reference_index).
     """
     dem = dem or config.dem()
     folder = site_dir(site) / "reference_warped" / dem
-    files = sorted(f for f in glob.glob(str(folder / "*")) if Path(f).suffix.lower() in RASTER_SUFFIXES)
+    index = _reference_index(str(folder))
+    files = [f for f, _, _ in index]
     if not files:
         raise FileNotFoundError(f"No reference maps in {folder}")
     wanted = stage_to_float(stage)
     primary_hits, loose_hits = [], []
-    for f in files:
-        primary, every = _stage_candidates(_stem(f))
-        if primary is not None and np.isclose(primary, wanted):
+    for f, primary, every in index:
+        if primary is not None and _isclose(primary, wanted):
             primary_hits.append(f)
-        elif any(np.isclose(v, wanted) for v in every):
+        elif any(_isclose(v, wanted) for v in every):
             loose_hits.append(f)
     for hits, how in ((primary_hits, "stage number"), (loose_hits, "embedded number")):
         if len(hits) == 1:

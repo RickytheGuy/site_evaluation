@@ -159,7 +159,7 @@ def site_attributes(site: str, run_dir: Path) -> dict:
     return out
 
 
-def attributes(mapper: str, p: dict | None = None, workers: int = 8, log=print) -> pd.DataFrame:
+def attributes(mapper: str, p: dict | None = None, workers: int | None = None, log=print) -> pd.DataFrame:
     """Run every site once (method "attributes") and compute site_attributes from each worker's folder."""
     from .runner import Runner
     from .progress import Progress

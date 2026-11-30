@@ -45,7 +45,8 @@ def _grid(ds) -> tuple:
 
 
 def _same_grid(a, b, tol: float = 1e-6) -> bool:
-    """Same size, geotransform and projection: only then can two rasters be compared pixel for pixel."""
+    """Same size, geotransform and projection: only then can two rasters be compared pixel for pixel. The same
+    projection text is the same projection, without parsing it twice (osr) for every stage."""
     from osgeo import osr
     ax, ay, agt, aproj = _grid(a)
     bx, by, bgt, bproj = _grid(b)
@@ -53,6 +54,8 @@ def _same_grid(a, b, tol: float = 1e-6) -> bool:
         return False
     if any(abs(u - v) > tol * max(1.0, abs(v)) for u, v in zip(agt, bgt)):
         return False
+    if aproj == bproj:
+        return True
     if aproj and bproj:
         return bool(osr.SpatialReference(wkt=aproj).IsSame(osr.SpatialReference(wkt=bproj)))
     return aproj == bproj
@@ -179,17 +182,76 @@ def _flooded(ds, threshold: float = 0) -> tuple[np.ndarray, np.ndarray | None]:
     return flooded, valid
 
 
+_COUNT_KERNEL = None
+
+
+def _count_kernel():
+    """The contingency table in one pass: counts(flood, ref, boundary, use_boundary) -> (tp, tn, fp, fn) over the
+    boundary's cells (every cell without one), "flooded" meaning > 0. numba is imported and the kernel compiled on first
+    use only (the main process never scores)."""
+    global _COUNT_KERNEL
+    if _COUNT_KERNEL is None:
+        import numba
+
+        @numba.njit(cache=True, nogil=True)
+        def counts(flood, ref, boundary, use_boundary):
+            tp = 0
+            flooded = 0
+            observed = 0
+            total = 0
+            for i in range(flood.size):
+                if use_boundary and not boundary[i]:
+                    continue
+                total += 1
+                f = flood[i] > 0
+                r = ref[i] > 0
+                if f:
+                    flooded += 1
+                    if r:
+                        tp += 1
+                if r:
+                    observed += 1
+            fp = flooded - tp
+            fn = observed - tp
+            return tp, total - tp - fp - fn, fp, fn
+        _COUNT_KERNEL = counts
+    return _COUNT_KERNEL
+
+
+def _every_pixel_valid(band) -> bool:
+    """An integer band without NoData: _flooded's valid is None, every pixel an observation."""
+    from osgeo import gdal
+    return band.GetNoDataValue() is None and band.DataType in (
+        gdal.GDT_Byte, gdal.GDT_Int8, gdal.GDT_UInt16, gdal.GDT_Int16, gdal.GDT_UInt32, gdal.GDT_Int32, gdal.GDT_UInt64,
+        gdal.GDT_Int64)
+
+
 def _same_grid_counts(floodmap, reference, boundary) -> tuple[int, int, int, int] | None:
     """
-    contingency(*load_on_reference_grid(...)) in a third of the passes over the rasters, for a map file on the
-    reference's grid and a boundary that is None or an array: None otherwise (the caller then takes the general
-    path). Scoring is bound by memory bandwidth, which all the workers share, so the passes are what it costs.
+    contingency(*load_on_reference_grid(...)) in fewer passes over the rasters, for a map file on the reference's grid
+    and a boundary that is None or an array: None otherwise (the caller then takes the general path). Scoring is bound
+    by memory bandwidth, which all the workers share, so the passes are what it costs. When both rasters are integers
+    without NoData (every flood map and reference so far) the table is counted in one pass (_count_kernel; 2026-11-30:
+    the same counts on every site and stage of FABDEM, GEM15 and USGS, scoring 1.03-1.26x as fast alone, 1.4x on
+    Harrisburg), otherwise with NumPy.
     """
     if isinstance(floodmap, np.ndarray) or (boundary is not None and not isinstance(boundary, np.ndarray)):
         return None
     ref_ds, flood_ds = _open(reference), _open(floodmap)
     if not _same_grid(flood_ds, ref_ds):
         return None
+    ref_band, flood_band = ref_ds.GetRasterBand(1), flood_ds.GetRasterBand(1)
+    if _every_pixel_valid(ref_band) and _every_pixel_valid(flood_band):
+        ref = ref_band.ReadAsArray()
+        if boundary is not None and boundary.shape != ref.shape:
+            raise ValueError(f"Boundary shape {boundary.shape} is not the reference grid's {ref.shape}")
+        flood = flood_band.ReadAsArray()
+        if boundary is None:
+            bnd, use = np.zeros(1, dtype=bool), False
+        else:
+            bnd, use = (boundary if boundary.dtype == bool else boundary > 0).ravel(), True
+        tp, tn, fp, fn = _count_kernel()(flood.ravel(), ref.ravel(), bnd, use)
+        return int(tp), int(tn), int(fp), int(fn)
     ref, ref_valid = _flooded(ref_ds)
     if boundary is not None and boundary.shape != ref.shape:
         raise ValueError(f"Boundary shape {boundary.shape} is not the reference grid's {ref.shape}")
