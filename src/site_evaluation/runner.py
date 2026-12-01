@@ -127,6 +127,8 @@ def run_site(task: tuple) -> dict:
         rec["stages"] = [r["stage"] for r in rows]
         for m in scoring.KEPT_METRICS:
             rec[m] = [round(float(r[m]), 5) if np.isfinite(r[m]) else None for r in rows]
+        for m in scoring.COUNTS:                      # None where the stage could not be scored
+            rec[m] = [r.get(m) for r in rows]
         rec["ok"] = all(r["status"] == "ok" for r in rows)
         if not rec["ok"]:
             rec["error"] = "stages: " + ", ".join(f"{r['stage']}={r['status']}" for r in rows if r["status"] != "ok")

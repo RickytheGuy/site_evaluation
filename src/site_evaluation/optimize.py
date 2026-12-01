@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,10 @@ from . import config, params, progress, scoring, settings, sites
 from .runner import Runner
 
 _lock = threading.Lock()
+
+
+class WorkerCrash(Exception):
+    """A worker process died during an optuna trial. Not a RuntimeError, so optuna stops the study on it."""
 
 
 def _stamp() -> str:
@@ -56,7 +61,7 @@ def suggest_number(trial, name: str, spec: settings.Spec):
         k = trial.suggest_int(f"{name}_steps", round(spec.low / spec.step), round(spec.high / spec.step),
                               log=spec.log)
         v = k * spec.step
-        return int(round(v)) if spec.kind == "int" else float(v)
+        return round(v) if spec.kind == "int" else float(v)
     if spec.kind == "int":
         return trial.suggest_int(name, int(spec.low), int(spec.high), log=spec.log)
     return trial.suggest_float(name, float(spec.low), float(spec.high), log=spec.log)
@@ -155,7 +160,13 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
         def objective(trial):
             p = _suggest(trial, mapper, fixed)
             t = time.time()
-            out = runner.objective(p, "optuna", f"{name}#{trial.number}")
+            try:
+                out = runner.objective(p, "optuna", f"{name}#{trial.number}")
+            except BrokenProcessPool as e:
+                # A worker died (a native crash): the pool is unusable, and BrokenProcessPool is a RuntimeError, which
+                # optuna's catch would turn into a failed trial, then fail every later trial at once. Stop the study
+                # instead; the same command resumes it.
+                raise WorkerCrash(f"a worker process died ({e}); the same command resumes the study") from e
             trial.set_user_attr("holdout", out["holdout"])
             trial.set_user_attr("all", out["all"])
             trial.set_user_attr("site_scores", out["site_scores"])

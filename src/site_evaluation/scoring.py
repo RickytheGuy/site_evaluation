@@ -14,20 +14,23 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+from osgeo import gdal
 
-from . import config, sites
+from . import sites
 
 #: "far" is the false alarm ratio, fp / (tp + fp) = 1 - precision (not the false alarm rate fp / (fp + tn))
 STATS_NAMES = ["pc", "bias", "recall", "precision", "kappa", "f1", "csi", "far", "mcc"]
 #: The metrics stored in the archive for each stage
 KEPT_METRICS = ["mcc", "csi", "bias", "recall", "precision"]
+#: The contingency table stored with them, so that any metric can be computed later (Ricky, 2026-11-24)
+COUNTS = ["tp", "tn", "fp", "fn"]
 
 
 # --------------------------------------------------------------------------------------------------------------------
 # Rasters: grid- and NoData-aware
 # --------------------------------------------------------------------------------------------------------------------
 
-def _open(path) -> "gdal.Dataset":
+def _open(path) -> gdal.Dataset:
     from osgeo import gdal
     gdal.UseExceptions()
     if isinstance(path, gdal.Dataset):
@@ -271,14 +274,16 @@ def _same_grid_counts(floodmap, reference, boundary) -> tuple[int, int, int, int
 
 
 def score_map(floodmap, reference, boundary=None) -> dict[str, float]:
-    """Every metric of one map against its reference; NaN when the domain has no flooded or no dry reference pixel."""
+    """Every metric of one map against its reference, with its contingency table (COUNTS, integers); the metrics
+    are NaN when the domain has no flooded or no dry reference pixel."""
     counts = _same_grid_counts(floodmap, reference, boundary)
     if counts is None:
         counts = contingency(*load_on_reference_grid(floodmap, reference, boundary))
     tp, tn, fp, fn = counts
+    table = dict(zip(COUNTS, (int(tp), int(tn), int(fp), int(fn))))
     if tp + fn == 0 or tn + fp == 0:
-        return {k: float("nan") for k in STATS_NAMES}
-    return metrics(tp, tn, fp, fn)
+        return {**{k: float("nan") for k in STATS_NAMES}, **table}
+    return {**metrics(tp, tn, fp, fn), **table}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -297,7 +302,8 @@ def floodmap_files(output_dir: Path) -> dict[float, Path]:
 
 def score_site(site: str, output_dir: Path, stages: list[str]) -> list[dict]:
     """
-    Each requested stage's metrics for one site's run, lowest stage first: {"stage", "status", **metrics}. A stage
+    Each requested stage's metrics and contingency table for one site's run, lowest stage first: {"stage",
+    "status", **metrics, **counts} (no counts when the stage could not be scored). A stage
     without a map is "missing"; one that failed to score is "error: ...". Maps of other stages left in the folder are
     ignored (stale maps were once scored by mistake).
     """
@@ -315,7 +321,7 @@ def score_site(site: str, output_dir: Path, stages: list[str]) -> list[dict]:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 m = score_map(fmap, sites.reference_map(site, stage), boundary)
-            status = "degenerate" if any(np.isnan(v) for v in m.values()) else "ok"
+            status = "degenerate" if any(np.isnan(m[k]) for k in STATS_NAMES) else "ok"
         except Exception as exc:
             m, status = nan, f"error: {type(exc).__name__}: {exc}"[:200]
         rows.append({"stage": stage, "status": status, **m})

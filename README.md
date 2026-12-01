@@ -27,7 +27,10 @@ cd ~/site_evaluation
 Every command names its settings file with `--settings FILE` (or `-s FILE`, before or after the command); there is
 no default. The settings file also names the results folder (`results:` at its top). Give each calibration its own
 settings file and results folder, because the commands in step 6 pool every study in the folder they read. The
-examples use `settings.yaml` (FABDEM); `settings_usgs.yaml` is the same file for USGS 3DEP.
+examples use `settings.yaml` (FABDEM). `settings_<dem>.yaml` is the same file for each other DEM (usgs, gem15, copdem,
+gedtm, nasadem, srtm, aw3d30, aster), with its own `dem.name` and `results_<dem>` folder; GEM15's 15 m cells also take
+Valley_Dir_Dist's range in cells, [4, 240]. `bash screen_dems.sh DEM ...` rebuilds each DEM's FLDPLN cache and runs
+its screening, one DEM after another (log: `<results>/screen.log`).
 
 ### 1. Set up the settings
 
@@ -72,7 +75,7 @@ site-eval -s settings.yaml sensitivity --mapper fldpln            # prints the r
 site-eval -s settings.yaml plot sensitivity --mapper fldpln       # each parameter's μ* and interval; how alike their effects are
 ```
 
-The report has two tables and ends with a **Suggested** list.
+The report has two tables, a list of the switches' better values, and ends with **What to do**.
 - **Screening**, one row per parameter. μ\* is the mean change in the sites' mean MCC when the parameter moves
   across 2/3 of its range. The mean can hide a parameter that raises some sites and lowers others, so the table also
   gives *site μ\** (a site's mean change in MCC) with its own interval, and *moved*: how many sites a step changes by
@@ -84,6 +87,11 @@ The report has two tables and ends with a **Suggested** list.
     do, both ways: its value picks which sites do well. `fldpln_fabdem_site_effects.csv` gives each site's change.
   - **undecided (sites)**: μ\*'s interval lies below 0.01 and site μ\*'s straddles it. Also gets rounds.
   - **negligible**: both intervals lie below 0.01. Fix the parameter.
+
+  The table's **action** column says what to do with each parameter (section 4).
+- **Switches and two-way choices**: for each, the better value, by how much (the mean of MCC(one) − MCC(other) over
+  its flips, with a bootstrap 95% interval) and the share of flips that agree. *Clearly better*: the interval lies
+  above 0.01, so the other value is never better by 0.01. Flips are taken at random points of the whole space.
 - **Identifiability**, for the influential numbers.
   - The *identifiable subset* can be calibrated together (γ under 5).
   - The kept parameters can reproduce the effect of each one left out (*R² rest* near 1). Calibrating both would
@@ -97,16 +105,24 @@ The tables are also saved as `sensitivity/fldpln_fabdem_*.csv` in the results fo
 
 ### 4. Update the settings: what to optimize, what to fix
 
-| Sensitivity result | In `settings.yaml` |
-|---|---|
-| In the identifiable subset | `optimize: true` |
-| An influential switch or choice | `optimize: true` (optuna searches on/off and choices), or fix it on physical grounds |
-| Left out of the subset (collinear) | `optimize: false`: it stays at its `value` |
-| Negligible | `optimize: false` |
-| Trades sites | `optimize: false` at a value set on physical grounds (it picks which sites do well), or tie it to what the sites it helps share |
-| Still undecided after more trajectories | Your call |
+Every candidate but the negligible ones is optimized (Ricky, 2026-11-23), except a switch the screen finds clearly
+better one way, which is fixed at that value (Ricky, 2026-11-30). Every candidate stays screened, so a later screen
+(new sites, new code) decides again. The table's **action** column and the report's **What to do** list say it per
+parameter; `screening.csv` carries `action` and `set_to`.
 
-Give the reason in each line's comment, for example `# negligible: μ* 0.00 (screen of 2026-11-20)`. Then check
+| Sensitivity result | action | In `settings.yaml` |
+|---|---|---|
+| Negligible | default | `optimize: false`: it stays at its `value` |
+| A switch or two-way choice clearly better one way, already its `value` | default | `optimize: false` |
+| The same, but its `value` is the other one | change | `value:` the better one, `optimize: false` |
+| Anything else: influential, undecided, trades sites, undecided (sites) | calibrate | `optimize: true` (optuna searches numbers, on/off and choices) |
+
+On 2026-11-30 every switch fixed this way was checked at its calibration's best set (24 of them, 8 DEMs): turning
+it to the other value there lost 0.01–0.085 MCC in 18, and nothing in the other 6.
+
+The report's notes say what to expect of the searched ones: the numbers the identifiability test found compensated
+(the search can trade them against the others), and those that trade sites (their value picks which sites do well).
+Give the reason in each line's comment, for example `# USGS screen 2026-11-21: negligible (μ* 0.00)`. Then check
 what will be searched:
 
 ```bash
@@ -275,6 +291,12 @@ Ctrl-C stops a command cleanly:
   time. As a guard, a worker is also replaced by a fresh process after 50 runs (`config.WORKER_RUNS`; about 2.7 s each
   time), and every run starts by handing the memory the last one freed back to the system (ARC's
   `release_freed_memory`).
+- **The FLDPLN solver's `dh`** (measured 2026-11-23: every site at the defaults, all cases shuffled together on 32
+  workers). `dh` changes no run's memory. On FABDEM it barely changes the time either (0.1: ×1.07 of 0.5; 1.0:
+  ×0.95). On USGS 3DEP, against 0.5: 0.1 takes ×1.18, 0.25 ×1.06, 0.75 and 1.0 the same. `iterative_spill` is what
+  `dh` drives: spilling takes ×1.76 at 0.5, ×2.24 at 0.1 and ×1.50 at 1.0 of the same `dh` without it, most of it on
+  the large sites (Wabash at New Harmony up to 310 s, Harrisburg 290 s), and 0.75 or 1.0 spill ×0.84 as long as 0.5.
+  No `dh` or solver changed the mean MCC by 0.01, except the exact solver on USGS (+0.01, ×1.05 the time).
 - **A run alone** (2026-11-30, the defaults):
   - USGS FLDPLN: a median site takes 1.9 s and Harrisburg 14 s (ARC 6.4 s, maps 4.3 s, FLDPLN library 2.2 s,
     scoring 0.7 s). All 81 calibration sites take 136 s.
@@ -314,8 +336,9 @@ site-eval -s settings.yaml run --mapper fldpln --params '{"Standard_Step": false
 
 A site's score is its mean MCC over its stages. A run reports the mean over the calibration sites (the objective),
 over the 10 hold-out sites, and over all sites. Every evaluation is appended to `results/<mapper>_evals.jsonl`
-(parameters, each stage's MCC, CSI, bias, recall and precision, the run's seconds and peak memory, the code commits
-and a fingerprint of the fixed settings), so tables and figures never need a rerun.
+(parameters, each stage's MCC, CSI, bias, recall and precision and its contingency table `tp`, `tn`, `fp`, `fn`, the
+run's seconds and peak memory, the code commits and a fingerprint of the fixed settings), so tables and figures never
+need a rerun, and any other metric can be computed from the counts. Runs before 2026-11-24 have no counts.
 
 ### Optimize
 
@@ -385,8 +408,8 @@ al. 2007).
   is only moved again while it's undecided, so a decided one stays decided. Looking again after each round makes a
   wrong call a little likelier than 5% for a parameter right at 0.01, where either call changes little.
 - Only influential and undecided numbers go on to the collinearity test. A parameter that trades sites gains the
-  mean MCC little whatever its value, so it isn't calibrated with the others. Name it with `--identify` to test it
-  anyway.
+  mean MCC little whatever its value, so it isn't tested, though it is searched with the rest. Name it with
+  `--identify` to test it anyway.
 
 **2. Can the influential ones be calibrated together?** This uses the collinearity index of Brun et al. (2001).
 - At the defaults, each influential number is moved ±10% of its range (at least one whole step for a whole number or
@@ -414,7 +437,8 @@ al. 2007).
 
 An influential switch or choice is either searched with the numbers (optuna handles on/off and choices) or fixed on
 physical grounds. `optimize switches` compares each searched switch flipped alone around a set. Runs are kept in
-`results/sensitivity/<mapper>_<name>.jsonl`, not in the archive; tables are written to `_screening.csv`,
+`results/sensitivity/<mapper>_<name>.jsonl` with the same per-stage metrics and counts (studies before 2026-11-24
+kept only MCC), not in the archive; tables are written to `_screening.csv`,
 `_site_effects.csv`, `_identifiability.csv` and `_collinearity.csv` beside it. The module's docstring
 (`src/site_evaluation/sensitivity.py`) gives the method and its references in full:
 
@@ -458,7 +482,7 @@ example, `site-eval -s settings.yaml show studies --results ~/scripts/results_v3
 
 | Module | Contents |
 |---|---|
-| `settings.yaml`, `settings_usgs.yaml` (package root) | Every model argument, its default and its search range; the DEM; the results folder (FABDEM, USGS) |
+| `settings.yaml`, `settings_<dem>.yaml` (package root) | Every model argument, its default and its search range; the DEM; the results folder (FABDEM; each other DEM) |
 | `settings.py` | Reads and checks the settings file; the search space; a parameter set → nencarta's options and ARC / curve2flood / FLDPLN arguments; the stand-ins; fingerprints |
 | `config.py` | Paths (the sites, cache and working copies, each overridable with `SITE_EVAL_SITES`, `SITE_EVAL_CACHE`, `SITE_EVAL_WORK`; the results folder is the settings file's; numba's cache), the default worker count and the bankfull/baseflow rule |
 | `sites.py` | Site list, calibration / hold-out split (seed 12345), stages, flows, reference maps |

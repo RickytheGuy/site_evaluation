@@ -61,27 +61,27 @@ results: ~/site_evaluation/results_usgs
 # ---------------------------------------------------------------------------------------------------------------------
 dem:
   # Each site's DEMs/<name>.tif, scored on reference_warped/<name> inside boundary_rasters/<name>_boundary.tif:
-  # aster, aw3d30, copdem, fabdem, gedtm, nasadem, srtm or usgs (3DEP lidar).
+  # aster, aw3d30, copdem, fabdem, gedtm, gem15, nasadem, srtm or usgs (3DEP lidar).
   name: usgs
   # How the *_m stand-ins become cells. nominal: the DEM's cell size from the table below. measured: each site's own
   # (the geometric mean of a cell's width and height in metres; 25.9-30.0 m for FABDEM at these 85 sites).
   cell_size: measured
   # Also the search step of `step: cell`, with either cell_size.
-  nominal_cell_size_m: {aster: 30, aw3d30: 30, copdem: 30, fabdem: 30, gedtm: 30, nasadem: 30, srtm: 30, usgs: 10}
+  nominal_cell_size_m: {aster: 30, aw3d30: 30, copdem: 30, fabdem: 30, gedtm: 30, gem15: 15, nasadem: 30, srtm: 30, usgs: 10}
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Manning's n of each ESA WorldCover class (the table nencarta hands ARC)
 # ---------------------------------------------------------------------------------------------------------------------
 mannings_n:
-  n_tree:     {class: 10, label: Tree Cover, value: {fldpln: 0.1414213562373095, kernel: 0.1}, optimize: true, range: [0.065, 0.4], log: true}
+  n_tree:     {class: 10, label: Tree Cover, value: {fldpln: 0.1414213562373095, kernel: 0.1}, optimize: true, range: [0.065, 0.4], log: true}   # USGS screen 2026-11-25: influential, μ* 0.02, site μ* 0.04; USGS kernel screen 2026-11-28: influential, μ* 0.01, site μ* 0.02
   n_shrub:    {class: 20, label: Shrubland, value: 0.05, optimize: false, range: [0.035, 0.4], log: true, screen: false}   # nearly absent: 14 benchmark-flooded cells at 2 of the 85 sites
-  n_grass:    {class: 30, label: Grassland, value: 0.04, optimize: false, range: [0.025, 0.4], log: true}
-  n_crop:     {class: 40, label: Cropland, value: 0.04, optimize: false, range: [0.02, 0.5], log: true}
-  n_urban:    {class: 50, label: Builtup, value: 0.03, optimize: false, range: [0.01, 0.5], log: true}
-  n_bare:     {class: 60, label: Bare, value: 0.03, optimize: false, range: [0.01, 0.13], log: true}
+  n_grass:    {class: 30, label: Grassland, value: 0.04, optimize: {fldpln: true, kernel: false}, range: [0.025, 0.4], log: true}   # USGS screen 2026-11-25: undecided (sites), μ* 0.01, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  n_crop:     {class: 40, label: Cropland, value: 0.04, optimize: false, range: [0.02, 0.5], log: true}   # USGS screen 2026-11-25: negligible, μ* 0.01, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  n_urban:    {class: 50, label: Builtup, value: 0.03, optimize: false, range: [0.01, 0.5], log: true}   # USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  n_bare:     {class: 60, label: Bare, value: 0.03, optimize: false, range: [0.01, 0.13], log: true}   # USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   n_snow:     {class: 70, label: SnowIce, value: 0.03, optimize: false, range: [0.01, 0.03], log: true, screen: false}   # absent: no cell at any of the 85 sites
   # The channel: ARC gives the stream cells and the channel between its banks the water class's n.
-  n_water:    {class: 80, label: Water, value: {fldpln: 0.05117773119963173, kernel: 0.03741657386773942}, optimize: true, range: [0.01, 0.075], log: true}
+  n_water:    {class: 80, label: Water, value: {fldpln: 0.05117773119963173, kernel: 0.03741657386773942}, optimize: true, range: [0.01, 0.075], log: true}   # USGS screen 2026-11-25: influential, μ* 0.05, site μ* 0.09; USGS kernel screen 2026-11-28: influential, μ* 0.04, site μ* 0.07
   n_wetland:  {class: 90, label: Emergent_Herb_Wet, value: 0.1, optimize: false, range: [0.05, 0.15], log: true, screen: false}   # nearly absent: 0.14% of the benchmark flood area (2.4% at most at a site)
   n_mangrove: {class: 95, label: Mangroves, value: 0.1, optimize: false, range: [0.08, 0.2], log: true, screen: false}   # absent: no cell at any of the 85 sites
   n_moss:     {class: 100, label: MossLichen, value: 0.035, optimize: false, range: [0.025, 0.05], log: true, screen: false}   # absent: no cell at any of the 85 sites
@@ -93,21 +93,21 @@ derived:
   # Cross-section rotation. ARC turns each cross section by 0, ±interval, ... up to ±Degree_Manip/2 to find where the
   # valley is narrowest. On: Degree_Manip = 2 × rot_half_width, Degree_Interval = rot_half_width / rot_steps.
   # Off: Degree_Manip 0, Degree_Interval 1.
-  rotate:          {value: {fldpln: false, kernel: true}, optimize: true}
-  rot_half_width:  {value: {fldpln: 10.0, kernel: 0.5}, optimize: true, range: [0.5, 45.0], when: rotate}   # degrees
-  rot_steps:       {value: 1, optimize: false, range: [1, 8], when: rotate}
+  rotate:          {value: {fldpln: false, kernel: true}, optimize: true}   # USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
+  rot_half_width:  {value: {fldpln: 10.0, kernel: 0.5}, optimize: true, range: [0.5, 45.0], when: rotate}   # degrees; USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
+  rot_steps:       {value: 1, optimize: {fldpln: true, kernel: false}, range: [1, 8], when: rotate}   # USGS screen 2026-11-25: undecided (sites), μ* 0.00, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
 
   # Depth-varying n: n(h) = n × (1 + (dvn_shallow − 1) / (1 + k h)), with dvn_L = (dvn_shallow − 1) / k the depth
   # scale (m). On: Depth_Varying_N true, shallow_factor = dvn_shallow, deep_factor 1, k_decay = (dvn_shallow − 1) / dvn_L.
   # Off: Depth_Varying_N false (and the other three left out).
-  dvn:             {value: false, optimize: false}
-  dvn_shallow:     {value: 2.0, optimize: true, range: [1.0, 10.0], log: true, when: dvn}
-  dvn_L:           {value: 0.2, optimize: true, range: [0.02, 2.0], log: true, when: dvn}
+  dvn:             {value: false, optimize: true}   # USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: undecided (sites), μ* 0.00, site μ* 0.01
+  dvn_shallow:     {value: 2.0, optimize: true, range: [1.0, 10.0], log: true, when: dvn}   # USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.02
+  dvn_L:           {value: 0.2, optimize: true, range: [0.02, 2.0], log: true, when: dvn}   # USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.02
 
   # The channel depth's drainage-area power law. On: coefficient_depth and exponent_depth from the two lines below
   # (depth m = coefficient × area_km2 ^ exponent; nencarta's former law), which set the bathymetry's depth instead of
   # the bankfull flow. Off: both left out.
-  power_depth:            {value: false, optimize: true}
+  power_depth:            {value: false, optimize: true}   # USGS screen 2026-11-25: influential, μ* 0.04, site μ* 0.08; USGS kernel screen 2026-11-28: influential, μ* 0.02, site μ* 0.04
   depth_law_coefficient:  {value: 0.27, optimize: false, log: true, when: power_depth}
   depth_law_exponent:     {value: 0.21, optimize: false, when: power_depth}
 
@@ -119,8 +119,8 @@ derived:
   # 1200 m is half the median reach. Reach lengths at these sites (2026-11-12, 2401 reaches): median 2.5 km,
   # quartiles 1.3-4.3 km, 2.5th percentile 0.2 km.
   # Gen_Slope_Dist is used by every Stream_Slope_Method but end_points, which takes each reach's end points.
-  Gen_Slope_Dist_m: {value: {fldpln: 90.0, kernel: 30.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell, when: {Stream_Slope_Method: [local_average, local_average_corrected, reach_average, local_fit]}}
-  Gen_Dir_Dist_m:   {value: {fldpln: 60.0, kernel: 60.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell}
+  Gen_Slope_Dist_m: {value: {fldpln: 90.0, kernel: 30.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell, when: {Stream_Slope_Method: [local_average, local_average_corrected, reach_average, local_fit]}}   # USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
+  Gen_Dir_Dist_m:   {value: {fldpln: 60.0, kernel: 60.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell}   # USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: trades sites, μ* 0.01, site μ* 0.02
 
 # ---------------------------------------------------------------------------------------------------------------------
 # nencarta. These shape the cached preprocessing, so they can't be optimized: change one, then `site-eval prepare`.
@@ -159,9 +159,13 @@ nencarta:
   burn_streams: {value: true}                     # burn the streams into the DEM before mapping
   relocate_misplaced_streams: {value: true}       # first move reaches the DEM shows are off their river
   use_dem_derived_channel_mask: {value: true}     # find the channel the DEM shows; smooth its flattened water; add it to the water mask
-  # Whether the DEM flattens every river wide enough to show, as FABDEM does (yes), or only some of its water, as
-  # USGS 3DEP (no). auto: nencarta decides from the DEM. FABDEM is yes (Ricky).
-  dem_flattens_rivers: {value: {fabdem: "yes", usgs: "no", other: "auto"}, choices: ["auto", "yes", "no"]}
+  # Whether the DEM flattens every river wide enough to show (yes: the low ground by a river it left unflattened
+  # isn't channel) or only some of its water, or none (no). Set per DEM 2026-11-30 from the product docs and
+  # nencarta's detector at the 91 sites (~/scripts/dems/flattening): Copernicus levels rivers >= 50 m wide in 0.5 m
+  # steps and FABDEM keeps its water (auto yes at 88 and 81 sites); 3DEP levels only LBS-lidar rivers >= 30 m, on a
+  # gradient (auto no at 89); GEM15's water, filled from FABDEM, is tilted to its banks, not level (auto no at 91);
+  # GEDTM (0.1 m) and SRTM, NASADEM, AW3D30, ASTER (whole metres) show no flat water, so it doesn't act on them.
+  dem_flattens_rivers: {value: {aster: "no", aw3d30: "no", copdem: "yes", fabdem: "yes", gedtm: "no", gem15: "no", nasadem: "no", srtm: "no", usgs: "no"}, choices: ["auto", "yes", "no"]}   # explicit per DEM, no auto (see above)
   streams_as_parquet: {value: false}              # write stream networks as GeoParquet instead of GeoPackage
   minimize_output_files: {value: false}           # delete the source and relocated streams once moved
 
@@ -244,18 +248,19 @@ arc:
   # Points either side of the stream cell to look for lower ground (0: off). nencarta's default is 2; the streams are
   # moved onto the DEM's flow paths, so 0.
   Low_Spot_Range: {value: 0, optimize: false, range: [0, 5], screen: false}
-  # Kept fixed (Ricky).
-  Stream_Slope_Method: {value: "local_average_corrected", optimize: false, choices: ["local_average", "local_average_corrected", "reach_average", "end_points", "local_fit"]}
+  # Kept fixed (Ricky) until 2026-11-23; now searched, as every screened candidate but the negligible is optimized
+  # (Ricky, 2026-11-23).
+  Stream_Slope_Method: {value: "local_average_corrected", optimize: true, choices: ["local_average", "local_average_corrected", "reach_average", "end_points", "local_fit"]}   # USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: trades sites, μ* 0.01, site μ* 0.01
   # The percentiles of a reach's slopes reach_average and local_average_corrected work between (ARC's 5/95; nencarta's 25/75).
   Slope_Low_Percentile: {value: 5, screen: false, when: {Stream_Slope_Method: [reach_average, local_average_corrected]}} # These just filter outliers, should not need calibration
   Slope_High_Percentile: {value: 95, screen: false, when: {Stream_Slope_Method: [reach_average, local_average_corrected]}} # These just filter outliers, should not need calibration
-  # Overbanks from lines square to the valley, at the valley's slope (kept fixed, Ricky).
-  Valley_Sections: {value: true, optimize: true}
-  Valley_Dir_Widths: {value: 16.0, optimize: false, range: [4.0, 40.0], when: Valley_Sections}   # channel widths each way for the valley's direction
-  Valley_Dir_Dist: {value: {usgs: 120, other: 40}, optimize: false, range: [6, 360], when: Valley_Sections}           # cells each way, where a reach has no width
-  Subcell_Channels: {value: false, optimize: false}   # rebuild channels under 10 cells across below the cell scale
-  Drop_Edge_Sections: {value: true, optimize: false}    # drop cross sections whose water reaches the raster's edge
-  Edge_Margin: {value: 0.0, optimize: false, range: [0.0, 500.0], when: Drop_Edge_Sections}   # metres
+  # Overbanks from lines square to the valley, at the valley's slope.
+  Valley_Sections: {value: true, optimize: true}   # USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.02
+  Valley_Dir_Widths: {value: 16.0, optimize: false, range: [4.0, 40.0], when: Valley_Sections}   # channel widths each way for the valley's direction; USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  Valley_Dir_Dist: {value: {usgs: 120, gem15: 80, other: 40}, optimize: false, range: [6, 360], when: Valley_Sections}           # cells each way, where a reach has no width; USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  Subcell_Channels: {value: false, optimize: true}   # rebuild channels under 10 cells across below the cell scale; USGS screen 2026-11-25: undecided (sites), μ* 0.01, site μ* 0.01; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.01
+  Drop_Edge_Sections: {value: true, optimize: false}    # drop cross sections whose water reaches the raster's edge; USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  Edge_Margin: {value: 0.0, optimize: false, range: [0.0, 500.0], when: Drop_Edge_Sections}   # metres; USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   Manual_Cross_Sections_File: {value: null}       # cross sections to use instead of sampling the DEM
 
   # --- Roughness and discharge ---
@@ -268,18 +273,18 @@ arc:
   slope_adjustment_factor: {value: 1.0, optimize: false, range: [0.5, 2.0], log: true, screen: false} # This is just a knob on manning's n, should not need calibration
   # Water surfaces by the standard-step method along the network, not each section's normal depth (kept fixed, Ricky).
   Standard_Step: {value: true, optimize: false, screen: false}
-  Standard_Step_Eddy_Length: {value: 300.0, optimize: true, range: [0.0, 1000.0], when: Standard_Step}   # metres downstream for the eddy loss
+  Standard_Step_Eddy_Length: {value: 300.0, optimize: true, range: [0.0, 1000.0], when: Standard_Step}   # metres downstream for the eddy loss; USGS screen 2026-11-25: influential, μ* 0.02, site μ* 0.03; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.02
 
   # --- Bathymetry ---
   # true: the banks are the bank tops and the bankfull flow fills the channel to them; false: the DEM's water surface
   # carries the baseflow. Sets nencarta's specified_bathyflow_field (bankfull or baseflow). true (Ricky).
-  Bathy_Use_Banks: {value: true, optimize: true}
-  Bathy_Trap_H: {value: {fldpln: 0.0, kernel: 0.43875476549804865}, optimize: true, range: [0.0, 0.5]}   # trapezoid side share of the top width
-  Bathy_Smooth_Banks: {value: true, optimize: true}     # smooth each reach's channel widths and bank elevations
-  Bathy_Smooth_Bed: {value: null, choices: [true, false], optimize: false}   # null: ARC decides (off with Standard_Step or Bathy_Use_Banks)
+  Bathy_Use_Banks: {value: {fldpln: true, kernel: false}, optimize: {fldpln: true, kernel: false}}   # USGS screen 2026-11-25: influential, μ* 0.05, site μ* 0.10; USGS kernel screen 2026-11-28: influential, μ* 0.03, site μ* 0.07, false clearly better (+0.03, interval 0.01-0.04): fixed
+  Bathy_Trap_H: {value: {fldpln: 0.0, kernel: 0.43875476549804865}, optimize: true, range: [0.0, 0.5]}   # trapezoid side share of the top width; USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.02; USGS kernel screen 2026-11-28: undecided (sites), μ* 0.01, site μ* 0.01
+  Bathy_Smooth_Banks: {value: true, optimize: true}     # smooth each reach's channel widths and bank elevations; USGS screen 2026-11-25: influential, μ* 0.04, site μ* 0.08; USGS kernel screen 2026-11-28: influential, μ* 0.03, site μ* 0.05
+  Bathy_Smooth_Bed: {value: false, choices: [true, false], optimize: false}   # false: what ARC's null gives with Standard_Step on (null: off with Standard_Step or Bathy_Use_Banks), explicit since 2026-11-25 so a defaults trial can be enqueued; USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.01; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   # Hold the bed to ±0.5 m per m. ARC applies it only while it smooths the bed (arc/pipeline.py), so it depends on
   # Bathy_Smooth_Bed, not on Standard_Step or Bathy_Use_Banks directly. ARC's own default is true.
-  Bathy_Bed_Cap: {value: false, optimize: false, when: Bathy_Smooth_Bed}
+  Bathy_Bed_Cap: {value: false, optimize: false, when: Bathy_Smooth_Bed}   # USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   # With Bathy_Use_Banks only: a cross section without banks of its own and with less baseflow (m3/s) than this carries
   # it at its stream cell's level. ARC's default (Ricky, 2026-10-28).
   Bathy_Bankless_Max_Baseflow: {value: 20.0, optimize: false, range: [0.0, 100.0], when: Bathy_Use_Banks, screen: false} # none of our sites hit this
@@ -309,16 +314,16 @@ curve2flood:
   Make_Output_GPKG: {value: false}                # also write the flood extent as polygons
   compression: {value: None}                      # the maps' compression (default LZW)
   # Always flood the stream cells and the land cover's water cells (on since 2026-11-11: +0.004 FLDPLN, +0.002 kernel).
-  Flood_WaterLC_and_STRM_Cells: {value: true, optimize: false}
-  Flood_Bathy_Mask: {value: true, optimize: false}    # always flood the water mask's cells
+  Flood_WaterLC_and_STRM_Cells: {value: true, optimize: false}   # USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00; USGS kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  Flood_Bathy_Mask: {value: true, optimize: true}    # always flood the water mask's cells; USGS screen 2026-11-25: undecided, μ* 0.01, site μ* 0.01; USGS kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.01
 
   # --- Kernel-weighted mapper ---
-  TW_MultFact: {value: 3.914795792533067, optimize: true, range: [0.1, 10.0], log: true, mapper: kernel}   # multiplies every top width
-  TopWidthPlausibleLimit: {value: 6166.742575746264, optimize: true, range: [300.0, 10000.0], log: true, mapper: kernel}   # widest top width (m)
+  TW_MultFact: {value: 3.914795792533067, optimize: true, range: [0.1, 10.0], log: true, mapper: kernel}   # multiplies every top width; USGS kernel screen 2026-11-28: influential, μ* 0.09, site μ* 0.10
+  TopWidthPlausibleLimit: {value: 6166.742575746264, optimize: true, range: [300.0, 10000.0], log: true, mapper: kernel}   # widest top width (m); USGS kernel screen 2026-11-28: influential, μ* 0.02, site μ* 0.02
   LocalFloodOption: {value: false, optimize: false, mapper: kernel, screen: false}   # a stream cell's water reaches only cells connected to it. This method does not matter and does not work right
 
   # --- FLDPLN mapper ---
-  FLDPLN_Min_Flood_Depth: {value: 0.18399071593792604, optimize: true, range: [0.001, 1.0], log: true, mapper: fldpln}   # shallowest water (m) that floods a cell
+  FLDPLN_Min_Flood_Depth: {value: 0.18399071593792604, optimize: true, range: [0.001, 1.0], log: true, mapper: fldpln}   # shallowest water (m) that floods a cell; USGS screen 2026-11-25: influential, μ* 0.05, site μ* 0.07
 
   # --- Multi-point interpolation mapper (not run by site-eval) ---
   MPI_TopWidth_Threshold_m: {value: 200.0, mapper: multipoint}
@@ -354,16 +359,16 @@ curve2flood:
 # ---------------------------------------------------------------------------------------------------------------------
 fldpln_library:
   # Head (m) a spill loses per pixel down its path: 0.01 per 30 m cell on FABDEM (Ricky, 2026-10-22), the same
-  # 0.33 m/km on 10 m lidar.
-  spill_decay: {value: {usgs: 0.003, other: 0.01}, optimize: true, range: [0.0, 0.1], mapper: fldpln}
-  solver: {value: "iterative", optimize: true, choices: ["iterative", "exact"], mapper: fldpln}
+  # 0.33 m/km on 10 m lidar and 15 m GEM15.
+  spill_decay: {value: {usgs: 0.003, gem15: 0.005, other: 0.01}, optimize: true, range: [0.0, 0.1], mapper: fldpln}   # USGS screen 2026-11-25: undecided (sites), μ* 0.01, site μ* 0.01
+  solver: {value: "iterative", optimize: true, choices: ["iterative", "exact"], mapper: fldpln}   # USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.01
   # Iterative solver: the least depth (m) a flooded pixel counts as when deciding where a spill stops.
-  fldmn: {value: 0.1, optimize: false, range: [0.01, 1.0], log: true, mapper: fldpln, when: {solver: iterative}}
-  dh: {value: 0.5, optimize: true, range: [0.5, 1.0], step: 0.25, mapper: fldpln, when: {solver: iterative}}   # depth step of the iterative solver (m)
+  fldmn: {value: 0.1, optimize: false, range: [0.01, 1.0], log: true, mapper: fldpln, when: {solver: iterative}}   # USGS screen 2026-11-25: negligible, μ* 0.00, site μ* 0.00
+  dh: {value: 0.5, optimize: false, range: [0.5, 1.0], step: 0.25, mapper: fldpln, when: {solver: iterative}, screen: false}   # depth step of the iterative solver (m); USGS screen 2026-11-21: negligible (μ* 0.00)
   fldmx: {value: 25.0, optimize: false, mapper: fldpln, screen: false}        # largest depth to flood to (m). This is just a limit, we do not need to move it
-  iterative_spill: {value: false, optimize: false, mapper: fldpln, when: {solver: iterative, dem.name: usgs}}   # keep spilling until the floodplain stops growing
-  max_reach_length: {value: 5000.0, optimize: true, range: [500.0, 20000.0], log: true, mapper: fldpln}   # longest segment (m)
-  max_profile_deviation: {value: 1.0, optimize: false, range: [0.1, 5.0], log: true, mapper: fldpln}       # cut reaches where the bed bends more than this (m)
+  iterative_spill: {value: false, optimize: true, mapper: fldpln, when: {solver: iterative, dem.name: [usgs, gem15]}}   # keep spilling until the floodplain stops growing; USGS screen 2026-11-25: trades sites, μ* 0.01, site μ* 0.01
+  max_reach_length: {value: 5000.0, optimize: true, range: [500.0, 20000.0], log: true, mapper: fldpln}   # longest segment (m); USGS screen 2026-11-25: undecided (sites), μ* 0.00, site μ* 0.01
+  max_profile_deviation: {value: 1.0, optimize: true, range: [0.1, 5.0], log: true, mapper: fldpln}       # cut reaches where the bed bends more than this (m); USGS screen 2026-11-25: undecided (sites), μ* 0.00, site μ* 0.01
   max_cells_per_segment: {value: null, mapper: fldpln, when: {solver: exact}, screen: false}   # most rows a segment may contribute. For exact solver, to avoid memory, not a thing to calibrate
   global_max_wse: {value: 0.0, mapper: fldpln}           # highest water surface allowed (0: no limit).
   bg: {value: -9999, mapper: fldpln}                     # no-data value of the filled DEM

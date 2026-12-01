@@ -74,8 +74,10 @@ References
     Pianosi, F. et al. (2016). Sensitivity analysis of environmental models: a systematic review with practical
         workflow. Environmental Modelling & Software 79, 214-232.
 
-Every run is kept in results/sensitivity/<mapper>_<name>.jsonl, with each site's MCC at every stage (not in the
-archive, which would grow by a row per site per run). Running the same study again resumes it, adds trajectories,
+Every run is kept in results/sensitivity/<mapper>_<name>.jsonl, with each site's MCC, CSI, bias, recall and
+precision and its contingency table (tp, tn, fp, fn) at every stage (scoring.KEPT_METRICS and COUNTS; studies
+before 2026-11-24 kept only MCC). They are not in the
+archive, which would grow by a row per site per run. Running the same study again resumes it, adds trajectories,
 or only prints the report; the tables also go to CSV files beside it.
 """
 from __future__ import annotations
@@ -285,7 +287,7 @@ class Study:
                 scores = {site: scoring.site_score(r) for site, r in recs.items()}
                 row = {**pt, "value": float(np.mean(list(scores.values()))),
                        "sites": {site: round(v, 6) for site, v in scores.items()},
-                       "mcc": {site: r.get("mcc") or [] for site, r in recs.items()},
+                       **{m: {site: r.get(m) or [] for site, r in recs.items()} for m in [*scoring.KEPT_METRICS, *scoring.COUNTS]},
                        "stages": {site: r.get("stages") or [] for site, r in recs.items()},
                        "seconds": {site: r.get("seconds") for site, r in recs.items()},
                        "peak_mb": {site: r.get("peak_mb") for site, r in recs.items()},
@@ -365,7 +367,8 @@ def _trajectories(study: Study) -> list[tuple[str, list[str]]]:
 
 def morris_effects(study: Study) -> pd.DataFrame:
     """One row per elementary effect of the complete trajectories (full ones and rounds'): traj, name, effect (the
-    objective's change for a rise of Δ), and each site's change in score."""
+    objective's change for a rise of Δ), change (its change from the step before, unsigned), v_from and v_to (the
+    parameter's value before and after the step), and each site's change in score."""
     out = []
     for label, keys in _trajectories(study):
         steps = [study.rows.get(key) for key in keys]
@@ -378,8 +381,34 @@ def morris_effects(study: Study) -> pd.DataFrame:
                 continue
             sign = cur["sign"]
             out.append({"traj": label, "name": n, "effect": sign * (cur["value"] - prev["value"]),
+                        "change": cur["value"] - prev["value"], "v_from": prev["params"].get(n),
+                        "v_to": cur["params"].get(n),
                         **{s: sign * (cur["sites"][s] - prev["sites"][s]) for s in study.sites}})
     return pd.DataFrame(out)
+
+
+def switch_direction(e: pd.DataFrame, spec: settings.Spec, threshold: float, rng: np.random.Generator,
+                     n_boot: int = 2000) -> dict | None:
+    """For a switch, or a choice between two values: which value is better, from every flip in e (morris_effects'
+    rows for it). Each flip is read as MCC(a) - MCC(b), a being True (a switch) or the first choice; its mean, a
+    bootstrap 95% interval of the mean, and the share of flips that agree with the mean's sign. The flips are taken at
+    random points of the whole space, like every effect here. clear: the interval lies beyond the threshold, so the
+    other value is never better by the threshold (Ricky, 2026-11-30: such a switch is fixed at its better value).
+    None for numbers, choices among more than two values, and parameters with no flips."""
+    if len(e) == 0 or not (spec.kind == "bool" or (spec.kind == "choice" and len(spec.choices) == 2)):
+        return None
+    a = True if spec.kind == "bool" else spec.choices[0]
+    b = False if spec.kind == "bool" else spec.choices[1]
+    to_a = np.array([v == a for v in e["v_to"]])
+    d = np.where(to_a, e["change"].to_numpy(float), -e["change"].to_numpy(float))
+    m = d.mean()
+    lo, hi = np.percentile(d[rng.integers(0, len(d), (n_boot, len(d)))].mean(axis=1), [2.5, 97.5])
+    fav, other = (a, b) if m >= 0 else (b, a)
+    if m < 0:
+        m, lo, hi = -m, -hi, -lo
+    return {"favours": fav, "over": other, "favour_effect": float(m), "favour_ci_low": float(lo),
+            "favour_ci_high": float(hi), "favour_agree": float(np.mean(np.sign(d) == np.sign(d.mean()))),
+            "clear": bool(lo >= threshold)}
 
 
 def complete_trajectories(study: Study) -> int:
@@ -446,16 +475,27 @@ def classify(n: int, mean_ci: tuple[float, float], site_ci: tuple[float, float],
 def screening_table(study: Study, threshold: float = 0.01, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
     """Per candidate: μ*, its bootstrap 95% interval, μ, σ; site μ* (a site's mean |change|) and its interval; the
     number of sites a step moves by the threshold or more (up, down); the site it moves most; the number of effects;
-    and its class (classify). Sorted by μ*."""
+    and its class (classify). For a switch (or a two-way choice), the value it favours (switch_direction). Then what
+    to do with it (action; Ricky, 2026-11-23 and 2026-11-30): "calibrate" every candidate but the negligible, except a
+    switch clearly better one way, which is fixed at that value: "default" when that is its value in the settings
+    file already (set_to names it), "change" when the value must be changed to set_to. Negligible and never-active
+    ones: "default". Every one stays a screening candidate. Sorted by μ*."""
     eff = morris_effects(study)
     rng = np.random.default_rng(seed)
+    rng_switch = np.random.default_rng(seed + 1)     # its own draws, so the classes don't depend on it
+    try:
+        S = settings.current()
+    except Exception:                                # noqa: BLE001 - no settings file loaded: no defaults to compare
+        S = None
     rows = []
     for n in study.names:
         spec = study.specs[n]
         e = eff[eff["name"] == n] if len(eff) else eff
-        base = {"parameter": n, "kind": spec.kind + (f" (when {settings.describe_when(spec.when)})" if spec.when else ""), "n": len(e)}
+        default = S.default(n, study.mapper) if S is not None and n in S.entries else None
+        base = {"parameter": n, "kind": spec.kind + (f" (when {settings.describe_when(spec.when)})" if spec.when else ""),
+                "n": len(e), "default": default}
         if len(e) == 0:
-            rows.append({**base, "class": "never active"})
+            rows.append({**base, "class": "never active", "action": "default"})
             continue
         d = e["effect"].to_numpy(float)
         a = np.abs(d)
@@ -465,6 +505,15 @@ def screening_table(study: Study, threshold: float = 0.01, n_boot: int = 2000, s
         lo, hi = np.percentile(a[idx].mean(axis=1), [2.5, 97.5])
         slo, shi = np.percentile(m[idx].mean(axis=1), [2.5, 97.5])
         per_site = e[study.sites].abs().mean(axis=0)
+        cls = classify(len(a), (lo, hi), (slo, shi), threshold)
+        sw = switch_direction(e, spec, threshold, rng_switch, n_boot) or {}
+        if cls == "negligible":
+            action, set_to = "default", None
+        elif sw.get("clear"):
+            set_to = sw["favours"]
+            action = "default" if default is not None and default == set_to else "change"
+        else:
+            action, set_to = "calibrate", None
         rows.append({**base, "mu_star": a.mean(), "ci_low": lo, "ci_high": hi, "mu": d.mean(),
                      "sigma": d.std(ddof=1) if len(d) > 1 else np.nan, "site_mu_star": float(per_site.mean()),
                      "site_ci_low": slo, "site_ci_high": shi,
@@ -472,9 +521,27 @@ def screening_table(study: Study, threshold: float = 0.01, n_boot: int = 2000, s
                      "sites_up": float((D >= threshold).sum(axis=1).mean()),
                      "sites_down": float((D <= -threshold).sum(axis=1).mean()),
                      "top_site": per_site.idxmax(), "top_site_mu_star": float(per_site.max()),
-                     "class": classify(len(a), (lo, hi), (slo, shi), threshold)})
+                     "class": cls, **{k: v for k, v in sw.items() if k not in ("clear",)},
+                     "action": action, "set_to": set_to})
     df = pd.DataFrame(rows)
     return df.sort_values("mu_star", ascending=False, na_position="last").reset_index(drop=True)
+
+
+def action_text(x) -> str:
+    """A screening row's action, for the printout."""
+    a = x.get("action")
+    if a == "calibrate":
+        return "calibrate"
+    if a == "change":
+        return f"change to {x['set_to']}, fix"
+    if x.get("set_to") is not None and x.get("set_to") == x.get("set_to"):     # a clear switch already at its value
+        return f"fix at default ({x['set_to']})"
+    return "leave default"
+
+
+def _switch_note(x, digits: int) -> str:
+    return (f"{x['favours']} over {x['over']} by {_f(x['favour_effect'], digits)} "
+            f"[{_f(x['favour_ci_low'], digits)}, {_f(x['favour_ci_high'], digits)}]")
 
 
 def site_effects(study: Study) -> pd.DataFrame:
@@ -605,12 +672,14 @@ def print_screening(df: pd.DataFrame, study: Study, threshold: float, digits: in
     print(f"site μ* = a site's mean |change in MCC|; moved = sites a step changes by {threshold} or more (up/down), "
           f"of {len(study.sites)}")
     w = max(len(n) for n in df["parameter"])
+    acts = {i: action_text(x) for i, x in df.iterrows()}
+    wa = max([len("action")] + [len(a) for a in acts.values()])
     print(f"{'parameter':<{w}}  {'μ*':>6}  {'95% interval':>14}  {'μ':>6}  {'σ':>6}  {'site μ*':>7}  "
-          f"{'site interval':>14}  {'moved (up/dn)':>13}  {'n':>3}  {'class':<17}  most moved site")
-    for _, x in df.iterrows():
+          f"{'site interval':>14}  {'moved (up/dn)':>13}  {'n':>3}  {'class':<17}  {'action':<{wa}}  most moved site")
+    for i, x in df.iterrows():
         if x["class"] == "never active":
             print(f"{x['parameter']:<{w}}  {'':>6}  {'':>14}  {'':>6}  {'':>6}  {'':>7}  {'':>14}  {'':>13}  {0:>3}  "
-                  f"never active ({x['kind']})")
+                  f"{'never active':<17}  {acts[i]:<{wa}}  ({x['kind']})")
             continue
         ci = f"[{_f(x['ci_low'], digits)}, {_f(x['ci_high'], digits)}]"
         sci = f"[{_f(x['site_ci_low'], digits)}, {_f(x['site_ci_high'], digits)}]"
@@ -619,7 +688,14 @@ def print_screening(df: pd.DataFrame, study: Study, threshold: float, digits: in
         top = f"{x['top_site'][:34]} ({_f(x['top_site_mu_star'], digits)})"
         print(f"{x['parameter']:<{w}}  {_f(x['mu_star'], digits):>6}  {ci:>14}  {_f(x['mu'], digits):>6}  "
               f"{_f(x['sigma'], digits):>6}  {_f(x['site_mu_star'], digits):>7}  {sci:>14}  {moved:>13}  "
-              f"{x['n']:>3}  {x['class']:<17}  {top}")
+              f"{x['n']:>3}  {x['class']:<17}  {acts[i]:<{wa}}  {top}")
+    sw = df[df["favours"].notna()] if "favours" in df else df.iloc[0:0]
+    if len(sw):
+        print(f"\nSwitches and two-way choices: the better value, by how much (mean MCC, with its 95% interval) and the "
+              f"share of flips that agree; clearly better = interval above {threshold}")
+        for _, x in sw.iterrows():
+            print(f"  {x['parameter']:<{w}}  {_switch_note(x, digits):<40}  agree {x['favour_agree']:.0%}"
+                  + ("   clearly better" if x["favour_ci_low"] >= threshold else ""))
 
 
 def print_identifiability(res: dict, ref_desc: str, step: float, gamma_crit: float, skipped: dict,
@@ -694,42 +770,56 @@ def print_summary(df: pd.DataFrame, res: dict | None, threshold: float, counts: 
                 if numbers is None or (k.split()[0] in ("float", "int")) == numbers]
 
     infl, und = names("influential", True), names("undecided")
-    print("\nSuggested")
+    neg, never = names("negligible"), names("never active")
+    act = df["action"] if "action" in df else pd.Series("calibrate", index=df.index)
+    search = list(df.loc[act == "calibrate", "parameter"])
+    fixed_sw = df[(act == "default") & df.get("set_to", pd.Series(dtype=object)).notna()]
+    change = df[act == "change"]
+    digits = 2
+    # Rules (Ricky): every candidate but the negligible is calibrated (2026-11-23), except a switch the screen finds
+    # clearly better one way, which is fixed at that value (2026-11-30). All stay screening candidates.
+    print(f"\nWhat to do (calibrate every candidate but the negligible; a switch clearly better one way is fixed at that "
+          f"value; all stay screened)")
+    print(f"  calibrate (optimize: true)                        {len(search)}: {', '.join(search) or '—'}")
+    print(f"  leave at default (optimize: false)                {len(neg) + len(fixed_sw)}: "
+          f"{len(neg)} negligible (μ* and site μ* intervals below {threshold}): {', '.join(neg) or '—'}")
+    for _, x in fixed_sw.iterrows():
+        print(f"      {x['parameter']}: keep {x['set_to']} ({_switch_note(x, digits)})")
+    print(f"  change the value and fix it (optimize: false)     {len(change)}"
+          + (":" if len(change) else ""))
+    for _, x in change.iterrows():
+        print(f"      {x['parameter']}: {x['default']} -> {x['set_to']} ({_switch_note(x, digits)})")
+    if never:
+        print(f"  never active (left as is):                        {', '.join(never)}")
+    print("Notes")
     if res is not None and len(res["table"]):
         judged = set(res["table"]["parameter"])
-        calib = [n for n in res["selected"] if n in infl]
-        print(f"  calibrate:          {', '.join(calib) or '—'}")
         tie = [n for n in res["left_out"] if n in infl or n in und]
         if tie:
-            print(f"  fix or tie:         {', '.join(tie)} (compensated by the ones kept)")
+            print(f"  compensated:        {', '.join(tie)} (the kept numbers reproduce their effect: the search can "
+                  f"trade them against those)")
         weak = [n for n in res["no_effect"] if n in infl]
         if weak:
             print(f"  influential, but too weak at the reference to judge: {', '.join(weak)}")
         untested = [n for n in infl if n not in judged]
         if untested:
             print(f"  influential, not tested (their switch is off at the reference): {', '.join(untested)}")
-    else:
-        print(f"  influential numbers: {', '.join(infl) or '—'}")
-    if names("influential", False):
-        print(f"  switches / choices: {', '.join(names('influential', False))} (influential: compare their settings)")
+    open_sw = [n for n in names("influential", False) if n in search]
+    if open_sw:
+        print(f"  switches / choices: {', '.join(open_sw)} (influential, but neither value clearly better: calibrated)")
     trade, und_sites = names("trades sites"), names("undecided (sites)")
     if trade:
         print(f"  trades sites:       {', '.join(trade)} (no change in the mean MCC, but sites move both ways: its value "
-              f"picks which sites do well; set it on physical grounds, or see which sites it moves in "
-              f"_site_effects.csv)")
+              f"picks which sites do well; _site_effects.csv says which)")
     if und or und_sites:
         most = max(counts.get(n, 0) for n in und + und_sites)
-        more = f"after {most} trajectories; another round: --max-trajectories {most + r}"
+        more = (f"after {most} trajectories; another round, which may find some negligible: "
+                f"--max-trajectories {most + r}")
     if und:
         print(f"  undecided:          {', '.join(und)} ({more})")
     if und_sites:
         print(f"  undecided (sites):  {', '.join(und_sites)} (no change in the mean MCC; unclear whether they move "
               f"sites; {more})")
-    neg = names("negligible")
-    print(f"  fix at default:     {len(neg)} negligible (μ* and site μ* intervals below {threshold}): "
-          f"{', '.join(neg) or '—'}")
-    if names("never active"):
-        print(f"  never active:       {', '.join(names('never active'))}")
 
 
 def run(mapper: str, name: str | None = None, trajectories: int = 20, seed: int = 0, threshold: float = 0.01,
