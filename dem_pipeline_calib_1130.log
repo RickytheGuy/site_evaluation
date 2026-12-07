@@ -1,0 +1,11 @@
+=== 2026-11-30 21:53:48 fabdem: fldpln prepare (try 1)
+=== 2026-11-30 21:54:47 fabdem: fldpln prepare done (exit 0)
+=== 2026-11-30 21:54:47 fabdem: fldpln screen (try 1)
+=== 2026-11-30 23:48:03 fabdem: fldpln screen done (exit 0)
+=== 2026-11-30 23:48:03 usgs: fldpln prepare (try 1)
+=== 2026-11-30 23:49:00 usgs: fldpln prepare done (exit 0)
+=== 2026-11-30 23:49:00 usgs: fldpln screen (try 1)
+=== 2026-12-01 10:00:05 usgs: fldpln screen stopped by hand at 356/760 runs (Ricky: max_reach_length range on USGS now 3000-20000 m); its study moved to results_usgs/stopped_screen_500m; the screen starts again from scratch
+=== 2026-12-01 10:00:05 usgs: fldpln screen (try 1)
+=== 2026-12-01 12:49:50 usgs: fldpln screen paused by hand at 124/760 runs (Ricky is moving to 20 hold-out sites; the study resumes if the sites stay as they are)
+=== 2026-12-01 13:01:48 all: campaign stopped (Ricky 12-01: 20 hold-out sites); results moved to results_1130 and results_usgs_1130; continued as calib_1201

@@ -1,7 +1,10 @@
 #!/bin/bash
 # The all-DEM screening and calibration queue (Ricky, 2026-11-25; FLDPLN screens and flags added 2026-11-30), one step
-# at a time, in the order the DEMs are given. For each mapper, fldpln then kernel:
-#   1. each DEM's cache (prepare: every site rebuilt from scratch) and sensitivity screen;
+# at a time. One DEM at a time, in the order given, finishing each before the next (Ricky 2026-12-04; until then every
+# DEM's screens ran before any calibration); within a DEM, the fldpln then the kernel screen, then their calibrations:
+#   1. the DEM's cache (prepare: every site rebuilt from scratch) and sensitivity screen: 20 Morris trajectories, no
+#      rounds for the undecided (--max-trajectories 20, Ricky 2026-11-30: replaying the 11-25 screens without their
+#      rounds changed one weak decision in 18 screens and saved 46% of the screen time; ~/scripts/dems/screen_subsample.py);
 #   2. each DEM's optimize flags set from its screen by ~/scripts/dems/apply_flags.py, which follows the screen's
 #      action column (Ricky's rule: calibrate every candidate but the negligible, except a switch clearly better one
 #      way, which is fixed at that value; every candidate stays screened), then its optuna TPE calibration. An entry
@@ -35,6 +38,7 @@ where() {
     *)      s=~/site_evaluation/settings_$1.yaml; r=~/site_evaluation/results_$1 ;;
   esac
   log=$r/pipeline.log
+  [ -n "$DRY" ] || mkdir -p "$r"   # a new campaign's folder: the steps append to its pipeline.log
 }
 
 note() {
@@ -59,6 +63,12 @@ step() {
   done
   note "$dem: $label done (exit $rc)"
   return $rc
+}
+
+prepare() {   # SETTINGS MAPPER: the cache, failing when any site fails (site-eval prepare exits 0 even then), so step tries
+  # again: on 2026-12-04 three USGS sites failed on a connection reset reading ESA WorldCover from S3
+  $SE -s "$1" prepare --mapper "$2" || return
+  ! tail -n 3 "$log" | grep -q '^prepared .*; failed:' || return 3
 }
 
 fresh_screen() {   # DEM MAPPER: refuse a screen study an earlier campaign left (the screen would resume it)
@@ -91,15 +101,14 @@ calibrate() {   # DEM MAPPER
   step "$dem" "$m calibration" $SE -s "$s" optimize optuna --mapper "$m" --name "$NAME" --trials 1000
 }
 
-for m in fldpln kernel; do
-  for dem in "$@"; do
-    where "$dem"
+for dem in "$@"; do
+  where "$dem"
+  for m in fldpln kernel; do
     fresh_screen "$dem" "$m" || continue
-    step "$dem" "$m prepare" $SE -s "$s" prepare --mapper "$m" &&
-    step "$dem" "$m screen" $SE -s "$s" sensitivity --mapper "$m"
+    step "$dem" "$m prepare" prepare "$s" "$m" &&
+    step "$dem" "$m screen" $SE -s "$s" sensitivity --mapper "$m" --trajectories 20 --max-trajectories 20
   done
-  for dem in "$@"; do
-    where "$dem"
+  for m in fldpln kernel; do
     grep -q "^=== .* $dem: $m screen done (exit 0)$" "$MAIN" 2>/dev/null ||
       { note "$dem: $m flags and calibration skipped (no screen this campaign)"; continue; }
     flags "$dem" "$m" && calibrate "$dem" "$m"

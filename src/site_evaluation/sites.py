@@ -40,8 +40,14 @@ def all_sites() -> list[str]:
 
 
 def holdout_sites() -> list[str]:
-    """config.HOLDOUT_COUNT sites drawn with config.HOLDOUT_SEED, the same draw as fim3's."""
+    """config.HOLDOUT_SITES (fixed 2026-11-30, 20 sites since 2026-12-01); without it, config.HOLDOUT_COUNT
+    sites drawn with config.HOLDOUT_SEED, the same draw as fim3's."""
     sites = all_sites()
+    if config.HOLDOUT_SITES:
+        missing = [s for s in config.HOLDOUT_SITES if s not in sites]
+        if missing:
+            raise SystemExit(f"hold-out sites missing from the site folder: {missing}")
+        return sorted(config.HOLDOUT_SITES)
     draw = np.random.default_rng(config.HOLDOUT_SEED).permutation(sites)[:config.HOLDOUT_COUNT]
     return sorted(str(s) for s in draw)
 

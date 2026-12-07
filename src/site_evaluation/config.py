@@ -72,9 +72,29 @@ WORKER_RUNS = 50
 
 MAPPERS = {"fldpln": "Curve2Flood-FLDPLNpy", "kernel": "Curve2Flood-Kernel Weighted"}
 
-#: The hold-out sites: HOLDOUT_COUNT drawn with this seed from every site, sorted by name
-HOLDOUT_COUNT = 10
+#: The hold-out sites, HOLDOUT_SITES (without it: HOLDOUT_COUNT drawn with HOLDOUT_SEED from every site, a draw that
+#: changes whenever sites are added). 20 of the 100 sites (Ricky, 2026-12-01; 10 until then): the 10 the seeded draw
+#: gave from the 91 sites of 2026-11, unseen by every screen and calibration up to 2026-11-30, and 10 more chosen so
+#: the 20 spread evenly over the 100 sites' terrain (relief, valley confinement), slope (channel, valley), land use
+#: (floodplain tree, crop and urban shares, dominant cover), sinuosity and river size (drainage area, bankfull width),
+#: with no two on one river or in one storm (~/scripts/dems/holdout/choose_holdout.py; no model scores used). The
+#: 2026-11-25 campaign calibrated on those 10, so compare it with later ones on the first 10 only.
+HOLDOUT_COUNT = 20
 HOLDOUT_SEED = 12345
+HOLDOUT_SITES: tuple[str, ...] = (
+    # the 10 of 2026-11
+    "Amite_River_at_Magnolia_(2018)", "Blue_River_at_63rd_Street_Kansas_City_(2012)", "Blue_River_nr_Stanley_(2012)",
+    "Cuyahoga_River_at_Jaite_OH_(2024)", "Flint_River_at_Albany_(2007)", "Indian_Creek_at_103rd_St_in_Kansas_City_(2012)",
+    "Ohio_River_at_Marietta_(2014)", "Rio_De_La_Plata_at_Comerio_(2025)", "Wabash_River_at_Lafayette_(2007)",
+    "White_River_near_Edwardsport_(2014)",
+    # the 10 added 2026-12-01
+    "Big_Papillion_Creek_at_Fort_Street_at_Omaha_(2015)", "Bourbeuse_River_at_Union_(2019)",
+    "Deerfield_River_near_West_Deerfield_(2014)", "Du_Page_River_at_Shorewood_(2012)", "Flatrock_River_at_Columbus_(2012)",
+    "Killbuck_Creek_at_Killbuck_(2013)", "Racoon_Creek_below_Wilson_Street_at_Newark_(2012)",
+    "Salt_Creek_at_Wood_Dale_(2010)", "Schoharie_Creek_at_Prattsville_(2015)",
+    "South_Fork_Little_River_at_Hwy_68_by-pass_at_Hopkinsville_(2012)")
+#: The hold-out until 2026-12-01 (the first 10 above), for reading the campaigns that used it (calib_1125, calib_1130)
+HOLDOUT_SITES_1125: tuple[str, ...] = HOLDOUT_SITES[:10]
 
 #: Each site's flow statistics, <site>/flow_files/FLOW_STATS_FILE: COMID, baseflow, bankfull and max (cms), for the
 #: reaches its stage files carry. It replaced the merged reanalysis file (Ricky, 2026-11-10).

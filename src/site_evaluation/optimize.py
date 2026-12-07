@@ -4,7 +4,8 @@ Calibration: one general parameter set for every site, or each site's own.
 Global searches score a parameter set by the study objective: the mean over the calibration sites of each site's mean
 MCC over all its stages. The hold-out sites are scored on every evaluation too, but never optimized on.
 
-    optuna      optuna's TPE (multivariate), CMA-ES, QMC or random sampler; a study resumes under the same name.
+    optuna      optuna's TPE (multivariate; tpe_explore: tilted toward exploring), CMA-ES, QMC or random sampler; a
+                study resumes under the same name.
                 Trials go to results/optuna_<mapper>.db.
     sobol       a scrambled Sobol screen of the whole space
     cma         pycma CMA-ES on the continuous parameters, switches held where the start point has them
@@ -129,6 +130,14 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
     samplers = {
         "tpe": lambda: optuna.samplers.TPESampler(multivariate=True, group=True, constant_liar=True,
                                                   n_startup_trials=startup, seed=seed),
+        # tpe tilted toward exploring (Ricky 2026-12-06: the calib_1204 USGS FLDPLN study had power_depth and rotate on
+        # in every trial from #102 and never went back to where 12-01's better set lies, both off): a heavier flat prior
+        # (10; optuna: 1), so the other side of a switch stays sampled, and fewer candidates per pick (8; optuna: 24), so
+        # less greedy. Use it with a larger --startup (100). Not a wider "good" set (gamma): on a toy trap it filled with
+        # trials from the switch's better-looking side and sampled the other side less (~/scripts/dems/tpe_toy.py).
+        "tpe_explore": lambda: optuna.samplers.TPESampler(
+            multivariate=True, group=True, constant_liar=True, n_startup_trials=startup, seed=seed,
+            prior_weight=10.0, n_ei_candidates=8),
         "tpe_indep": lambda: optuna.samplers.TPESampler(constant_liar=True, n_startup_trials=startup, seed=seed),
         "cmaes": lambda: optuna.samplers.CmaEsSampler(n_startup_trials=startup, seed=seed, restart_strategy="ipop",
                                                       warn_independent_sampling=False),

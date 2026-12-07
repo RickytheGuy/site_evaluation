@@ -335,7 +335,7 @@ site-eval -s settings.yaml run --mapper fldpln --params '{"Standard_Step": false
 - `--keep` keeps the flood maps for `plot site`.
 
 A site's score is its mean MCC over its stages. A run reports the mean over the calibration sites (the objective),
-over the 10 hold-out sites, and over all sites. Every evaluation is appended to `results/<mapper>_evals.jsonl`
+over the 20 hold-out sites (`config.HOLDOUT_SITES`), and over all sites. Every evaluation is appended to `results/<mapper>_evals.jsonl`
 (parameters, each stage's MCC, CSI, bias, recall and precision and its contingency table `tp`, `tn`, `fp`, `fn`, the
 run's seconds and peak memory, the code commits and a fingerprint of the fixed settings), so tables and figures never
 need a rerun, and any other metric can be computed from the counts. Runs before 2026-11-24 have no counts.
@@ -485,7 +485,7 @@ example, `site-eval -s settings.yaml show studies --results ~/scripts/results_v3
 | `settings.yaml`, `settings_<dem>.yaml` (package root) | Every model argument, its default and its search range; the DEM; the results folder (FABDEM; each other DEM) |
 | `settings.py` | Reads and checks the settings file; the search space; a parameter set → nencarta's options and ARC / curve2flood / FLDPLN arguments; the stand-ins; fingerprints |
 | `config.py` | Paths (the sites, cache and working copies, each overridable with `SITE_EVAL_SITES`, `SITE_EVAL_CACHE`, `SITE_EVAL_WORK`; the results folder is the settings file's; numba's cache), the default worker count and the bankfull/baseflow rule |
-| `sites.py` | Site list, calibration / hold-out split (seed 12345), stages, flows, reference maps |
+| `sites.py` | Site list, calibration / hold-out split (the 20 in `config.HOLDOUT_SITES`, chosen 2026-12-01 to spread over terrain, slope, land use, sinuosity and river size; 10 until then), stages, flows, reference maps |
 | `params.py` | Parameter sets: presets, the conversion of older sets, the unit cube for the samplers, Manning's table |
 | `scoring.py` | Map-vs-reference metrics on the reference grid inside the boundary; site score and objective |
 | `pipeline.py` | nencarta configuration, the cached preprocessing, one run |

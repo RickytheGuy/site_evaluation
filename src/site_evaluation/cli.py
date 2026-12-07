@@ -391,7 +391,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = opt("optuna", "a global optuna study (resumes by name)")
     q.add_argument("--name", required=True)
-    q.add_argument("--sampler", choices=["tpe", "tpe_indep", "cmaes", "qmc", "random"], default="tpe")
+    q.add_argument("--sampler", choices=["tpe", "tpe_explore", "tpe_indep", "cmaes", "qmc", "random"], default="tpe")
     q.add_argument("--trials", type=int, default=1000)
     q.add_argument("--jobs", type=int, default=3, help="parameter sets in flight")
     q.add_argument("--startup", type=int, default=50)
