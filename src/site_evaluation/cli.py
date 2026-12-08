@@ -113,14 +113,15 @@ def _json_arg(v):
 
 
 def cmd_optimize(a):
-    from . import optimize, params, sites
+    from . import optimize, params, settings, sites
     fixed = _json_arg(getattr(a, "fixed", None))
     bounds = _json_arg(getattr(a, "bounds", None))
     x0 = params.complete(_load_params(a.x0, a.mapper), a.mapper) if getattr(a, "x0", None) else None
     if a.method == "optuna":
         enqueue = [params.complete(_load_params(s, a.mapper), a.mapper) for s in (a.enqueue or [])]
+        warm = None if a.warm_start is None else (a.warm_start or settings.current().dem)
         optimize.run_optuna(a.mapper, a.name, a.sampler, a.trials, a.jobs, a.workers, a.startup, a.seed, fixed,
-                            enqueue, patience=a.patience, min_gain=a.min_gain)
+                            enqueue, patience=a.patience, min_gain=a.min_gain, warm_start=warm)
         return
     if a.method == "persite":
         base = params.complete(_load_params(a.base, a.mapper), a.mapper)
@@ -242,6 +243,7 @@ def cmd_show(a):
                           "fldpln_library_args": lib, "nencarta": neo}, indent=1, default=str))
     elif w in ("space", "settings"):
         import pandas as pd
+
         from . import settings
         S = settings.current()
         rows = pd.DataFrame(S.table(a.mapper))
@@ -260,7 +262,7 @@ def cmd_sensitivity(a):
     from . import sensitivity, sites
     sensitivity.run(a.mapper, a.name, a.trajectories, a.seed, a.threshold, a.stage, a.candidates, a.identify, a.reference, a.step, a.gamma, a.prefer,
                     sites.select_sites(a.sites) if a.sites else None, a.workers, a.dry_run, a.digits,
-                    a.max_trajectories)
+                    a.max_trajectories, early_stop=a.early_stop)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -401,6 +403,9 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--min-gain", type=float, default=0.01, help="the least rise in MCC that counts (default 0.01)")
     q.add_argument("--fixed", help="JSON dict (or file) of parameters held fixed")
     q.add_argument("--enqueue", nargs="*", help="parameter sets to try first")
+    q.add_argument("--warm-start", nargs="?", const="", default=None, metavar="SCREEN",
+                   help="first add every run of the sensitivity screen SCREEN (default: the DEM's) as finished trials, "
+                        "so TPE starts from them; they are never the best, nor count in --trials or --patience")
     q = opt("sobol", "a scrambled Sobol screen of the whole space")
     q.add_argument("--n", type=int, default=1024)
     q.add_argument("--jobs", type=int, default=3)
@@ -455,6 +460,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-trajectories", type=int, default=60,
                    help="then rounds of more trajectories for the undecided parameters only, until they are decided "
                         "or moved by this many (default 60; 0: no rounds)")
+    p.add_argument("--early-stop", type=int, default=None, metavar="N",
+                   help="only the first N trajectories move every parameter; each later one stops moving the numbers "
+                        "(and choices among 3+) already influential. Switches always get all (default: off)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--threshold", type=float, default=0.01, help="MCC change that counts (default 0.01)")
     p.add_argument("--stage", choices=["both", "screen", "identify"], default="both")

@@ -7,6 +7,17 @@ MCC over all its stages. The hold-out sites are scored on every evaluation too, 
     optuna      optuna's TPE (multivariate; tpe_explore: tilted toward exploring), CMA-ES, QMC or random sampler; a
                 study resumes under the same name.
                 Trials go to results/optuna_<mapper>.db.
+                --warm-start (Ricky 2026-12-08: TPE shouldn't start blind when the screen has already scored ~700
+                sets) first adds every run of the DEM's sensitivity screen as a finished trial: its parameters and its
+                value, the mean score of the calibration sites, which is all the screen runs and the same objective.
+                The sampler sees them like its own trials, so TPE skips its random start-up and starts from the
+                screen's picture of the whole space. They aren't calibration trials: the screen moved the parameters
+                the calibration fixes too, and never ran the hold-out sites, so they're never the study's best, and
+                count in neither the trial budget nor the patience (calibration_trials, best_calibration_trial; marked
+                by the user attribute screen_run). They go in in a random order (the study's seed): TPE weights a
+                trial by its place in the study, the oldest least, and the screen's own order (trajectory by
+                trajectory) means nothing; as the calibration's trials come in, the screen's weigh less, as any old
+                trials do.
     sobol       a scrambled Sobol screen of the whole space
     cma         pycma CMA-ES on the continuous parameters, switches held where the start point has them
     coord       compass search: every continuous parameter +-step at once, the best gain taken, the step halved
@@ -55,6 +66,98 @@ def optuna_storage(mapper: str) -> str:
     return f"sqlite:///{config.results_path(f'optuna_{mapper}.db')}"
 
 
+SCREEN_ATTR = "screen_run"     # user attribute of a trial added from the screen (--warm-start): its run's key
+
+
+def is_screen_trial(t) -> bool:
+    """A trial added from the sensitivity screen (--warm-start), not run by the calibration."""
+    return SCREEN_ATTR in t.user_attrs
+
+
+def calibration_trials(study, finished: bool = False) -> list:
+    """The study's own trials, without those added from the screen, in number order: the complete ones, or with
+    finished every finished one (complete, pruned or failed)."""
+    import optuna
+    st = optuna.trial.TrialState
+    states = (st.COMPLETE, st.PRUNED, st.FAIL) if finished else (st.COMPLETE,)
+    return sorted((t for t in study.get_trials(deepcopy=False, states=states) if not is_screen_trial(t)),
+                  key=lambda t: t.number)
+
+
+def best_calibration_trial(study):
+    """The best of the study's own complete trials (the first of equals, as optuna's best_trial), never one added
+    from the screen."""
+    done = [t for t in calibration_trials(study) if t.value is not None]
+    if not done:
+        raise ValueError(f"study {study.study_name} has no complete calibration trial")
+    return max(done, key=lambda t: (t.value, -t.number))
+
+
+def _distribution(name: str, spec: settings.Spec):
+    """The name and distribution optuna records for a searched parameter, as _suggest suggests it (see
+    suggest_number), and a function turning its value into optuna's."""
+    import optuna.distributions as od
+    if spec.kind == "bool":
+        return name, od.CategoricalDistribution([False, True]), bool
+    if spec.kind == "choice":
+        return name, od.CategoricalDistribution(list(spec.choices)), lambda v: v
+    if spec.step:
+        lo, hi = round(spec.low / spec.step), round(spec.high / spec.step)
+        return (f"{name}_steps", od.IntDistribution(lo, hi, log=spec.log),
+                lambda v: int(np.clip(round(v / spec.step), lo, hi)))
+    if spec.kind == "int":
+        lo, hi = int(spec.low), int(spec.high)
+        return name, od.IntDistribution(lo, hi, log=spec.log), lambda v: int(np.clip(round(v), lo, hi))
+    lo, hi = float(spec.low), float(spec.high)
+    return name, od.FloatDistribution(lo, hi, log=spec.log), lambda v: float(np.clip(float(v), lo, hi))
+
+
+def screen_trials(mapper: str, screen: str, fixed: dict | None = None) -> tuple[list, int]:
+    """Every run of the sensitivity screen `screen` (results/sensitivity/<mapper>_<screen>.jsonl: its Morris and
+    collinearity runs) as a finished optuna trial of the calibration's search space: the values of the parameters the
+    calibration searches (those the screen didn't move at the settings' defaults, as it ran them), as _suggest would
+    have suggested them (a `when` that doesn't hold leaves its parameter out), and the run's value, the mean score of
+    the calibration sites, the only sites a screen runs. Returns the trials and the number of runs left out (a value
+    outside the search space's choices)."""
+    import optuna
+
+    from . import sensitivity
+    study = sensitivity.Study(mapper, screen)
+    if set(study.sites) != set(sites.calib_sites()):
+        raise SystemExit(f"--warm-start: screen {study.path} ran other sites than the calibration sites, so its values "
+                         f"aren't this calibration's objective")
+    S = settings.current()
+    sp = params.space(mapper)
+    order = settings.dependence_order({n: s.when for n, s in sp.items()})
+    dists = {name: _distribution(name, sp[name]) for name in order}
+    out, left_out = [], 0
+    for key, row in study.rows.items():
+        if row.get("value") is None or not isinstance(row.get("params"), dict):
+            continue
+        p, values, used = {}, {}, {}
+        ok = True
+        for name in order:
+            spec = sp[name]
+            if fixed and name in fixed:
+                p[name] = fixed[name]
+                continue
+            if spec.when and not params.active(p, spec.when, mapper):
+                continue
+            v = row["params"].get(name, S.default(name, mapper))
+            if spec.kind == "choice" and v not in spec.choices:
+                ok = False
+                break
+            p[name] = v
+            oname, dist, to_optuna = dists[name]
+            values[oname], used[oname] = to_optuna(v), dist
+        if not ok:
+            left_out += 1
+            continue
+        out.append(optuna.trial.create_trial(value=float(row["value"]), params=values, distributions=used,
+                                             user_attrs={SCREEN_ATTR: key, "screen": str(study.path)}))
+    return out, left_out
+
+
 def suggest_number(trial, name: str, spec: settings.Spec):
     """optuna's suggestion for a number. optuna can't step on a log scale, so a number with a step is suggested as its
     whole count of steps, <name>_steps (on a log scale if spec.log), and multiplied back."""
@@ -101,9 +204,9 @@ def _suggest(trial, mapper: str, fixed: dict | None) -> dict:
 
 
 def recent_gain(study, window: int) -> float | None:
-    """How much the best score rose over the study's last `window` finished trials (None until it has more)."""
-    import optuna
-    done = sorted(study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,)), key=lambda t: t.number)
+    """How much the best score rose over the study's last `window` finished trials (None until it has more); the
+    trials added from the screen don't count."""
+    done = calibration_trials(study)
     if window <= 0 or len(done) <= window:
         return None
     return max(t.value for t in done) - max(t.value for t in done[:-window])
@@ -116,8 +219,9 @@ def stalled(gain: float | None, min_gain: float) -> bool:
 
 def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000, jobs: int = 3, workers: int | None = None,
                startup: int = 50, seed: int = 0, fixed: dict | None = None, enqueue: list[dict] | None = None,
-               patience: int = 200, min_gain: float = 0.01, log=print) -> dict:
-    """A global optuna study (resumed if it exists). Returns the best trial's parameters.
+               patience: int = 200, min_gain: float = 0.01, log=print, warm_start: str | None = None) -> dict:
+    """A global optuna study (resumed if it exists). Returns the best trial's parameters. warm_start: the name of a
+    sensitivity screen whose runs are added first as finished trials (see the module; once per study).
 
     It stops early, like optuna's terminator with a stagnation evaluator, once the best calibration score has risen by
     less than min_gain over the last `patience` finished trials (patience 0: never). optuna's own
@@ -153,7 +257,13 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
     if enqueue and not study.trials:
         for q in enqueue:
             study.enqueue_trial(optuna_values(params.searched(q, mapper), params.space(mapper)), skip_if_exists=True)
-    todo = trials - len([t for t in study.trials if t.state.is_finished()])
+    if warm_start and not any(is_screen_trial(t) for t in study.get_trials(deepcopy=False)):
+        added, left_out = screen_trials(mapper, warm_start, fixed)
+        study.add_trials([added[i] for i in np.random.default_rng(seed).permutation(len(added))])
+        log(f"[{_stamp()}] warm start: the {len(added)} runs of screen {warm_start} added as finished trials "
+            f"(best {max((t.value for t in added), default=float('nan')):.4f})"
+            + (f"; {left_out} left out (a choice outside the search space)" if left_out else ""))
+    todo = trials - len(calibration_trials(study, finished=True))
     stopped, settled = [], []
 
     def why(gain: float) -> str:
@@ -190,7 +300,7 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
             if trial.value is None:
                 bar.update()
                 return
-            best = study.best_trial
+            best = best_calibration_trial(study)
             if best.number == trial.number:
                 bar.write(f"[{_stamp()}] new best: #{trial.number} {trial.value:.4f} hold "
                           f"{trial.user_attrs['holdout']:.4f}")
@@ -210,14 +320,14 @@ def run_optuna(mapper: str, name: str, sampler: str = "tpe", trials: int = 1000,
         if todo > 0:
             with progress.on_first_ctrl_c(stop):
                 study.optimize(objective, n_trials=todo, n_jobs=jobs, callbacks=[report], catch=(RuntimeError,))
-    best = study.best_trial
+    best = best_calibration_trial(study)
     log(f"best #{best.number} {best.value:.4f} hold {best.user_attrs['holdout']:.4f}: "
         f"{params.describe(best.user_attrs['params_full'], mapper)}")
     if settled and not stopped:
-        log(f"Stopped early after {len([t for t in study.trials if t.state.is_finished()])} trials: {settled[0]}. "
+        log(f"Stopped early after {len(calibration_trials(study, finished=True))} trials: {settled[0]}. "
             "A larger --patience (0: none) continues it.")
     if stopped:
-        log(f"Stopped: {len([t for t in study.trials if t.state.is_finished()])} trials are saved in study {name}. "
+        log(f"Stopped: {len(calibration_trials(study, finished=True))} trials are saved in study {name}. "
             "The same command continues from there.")
         raise KeyboardInterrupt
     return best.user_attrs["params_full"]

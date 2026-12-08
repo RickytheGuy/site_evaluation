@@ -238,9 +238,42 @@ def check_cache(mapper: str, site_list: list[str]) -> None:
 # One run
 # --------------------------------------------------------------------------------------------------------------------
 
+def _fs_bathy_compression() -> None:
+    """
+    Have Curve2Flood write FS_Bathy (the DEM with ARC's bathymetry burned in, which every flood map of a run is made
+    on) with curve2flood_args' compression, as it writes the flood maps: the settings' curve2flood.compression, None
+    here (Ricky 2026-12-07, for speed). nencarta writes the config of that run with its four files only
+    (tasks.configs.define_mapper_bathymetry_config, which doesn't merge curve2flood_args), so Curve2Flood compressed
+    FS_Bathy with its own default, LZW. This adds the compression to that config, by wrapping the function where
+    tasks.prepare_inputs, which writes a run's configs, calls it. Lossless either way, so the maps are the same.
+    Once per process.
+    """
+    from nencarta.core.model_args import get_arg
+    from nencarta.tasks import prepare_inputs
+    write = prepare_inputs.define_mapper_bathymetry_config
+    if getattr(write, "site_eval_compression", False):
+        return
+
+    def with_compression(workspace):
+        path = write(workspace)
+        value = get_arg(workspace.configs.curve2flood_args or {}, "compression")
+        if path is not None and value is not None:
+            path = Path(path)
+            text = path.read_text()
+            if not text.endswith("\n"):
+                text += "\n"
+            sep = ": " if path.suffix.lower() in (".yaml", ".yml") else "\t"   # nencarta's YAML or tab-separated text
+            path.write_text(f"{text}compression{sep}{value}\n")
+        return path
+
+    with_compression.site_eval_compression = True
+    prepare_inputs.define_mapper_bathymetry_config = with_compression
+
+
 def run_in_folder(site: str, p: dict, mapper: str, root: Path, stages: int | None) -> list[str]:
     """Run nencarta for one site in root/<site> (a copy of the cache). Returns the stage keys it modelled."""
     from nencarta import NencartaConfig, Workspace, run_pipeline
+    _fs_bathy_compression()
     folder = root / site
     clear_run_products(folder)
     n_file = folder / f"n_trial_{os.getpid()}.txt"

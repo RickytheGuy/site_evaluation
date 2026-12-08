@@ -36,6 +36,15 @@ range (a log range on the log scale).
    three times by default) makes a wrong call somewhat likelier than 5% for a parameter whose μ* sits at the
    threshold, where either call changes little.
 
+   Early stop (early_stop_rounds; --early-stop N, Ricky 2026-12-08). Of the r trajectories, only the first N move
+   every parameter; the others are rounds of one trajectory each. Before each, a number or a choice among three or
+   more whose μ* interval already lies above the threshold (influential: it will be calibrated whatever more
+   trajectories show) stops being moved, so each later trajectory costs a run less per stopped parameter. Switches
+   and two-way choices are always moved r times: their action also depends on whether one value is clearly better,
+   which a few trajectories can show wrongly. Replayed on the 18 calib_1204 screens (from 5 trajectories, a check
+   before each later one; ~/scripts/dems/screen_early_stop.py), no decision changed and the screens took 97% of the
+   time; letting switches stop too saved up to 8% but changed up to 7 decisions.
+
 2. Identifiability: the collinearity index of Brun et al. (2001), at a reference set (the settings file's defaults).
    Each influential or undecided number is moved ±step of its range. The change in every site's MCC at every stage,
    per unit of the range, is its sensitivity vector s_j; δ_j = RMS(s_j) is its importance. Parameters whose vectors
@@ -339,11 +348,12 @@ class Study:
         """The rounds of more trajectories planned so far, in order: round, names, trajectories."""
         return sorted((r for r in self.rows.values() if r["kind"] == "round"), key=lambda r: r["round"])
 
-    def add_round(self, names: list[str], trajectories: int) -> dict:
-        """Plan a round (saved before it runs, so a stopped round continues with the same parameters)."""
+    def add_round(self, names: list[str], trajectories: int, early: bool = False) -> dict:
+        """Plan a round (saved before it runs, so a stopped round continues with the same parameters). early: one of
+        early_stop_rounds' (the parameters still moved), not a round for the undecided."""
         n = len(self.rounds()) + 1
         row = {"kind": "round", "key": f"round{n}", "round": n, "names": names, "trajectories": trajectories,
-               "time": time.time()}
+               "time": time.time(), **({"early": True} if early else {})}
         with open(self.path, "a") as f:
             f.write(json.dumps(row) + "\n")
         self.rows[row["key"]] = row
@@ -432,6 +442,48 @@ def trajectory_counts(study: Study) -> dict[str, int]:
 NEEDS_MORE = ("undecided", "undecided (sites)", "never active")
 
 
+def two_way(spec: settings.Spec) -> bool:
+    """A switch, or a choice between two values: its action may be to fix it at the clearly better one."""
+    return spec.kind == "bool" or (spec.kind == "choice" and len(spec.choices) == 2)
+
+
+def _run_rounds(study: Study, specs: dict, mapper: str, workers: int | None, log=print) -> None:
+    """Run every round planned so far (one stopped part way continues; finished ones cost nothing)."""
+    for rd in study.rounds():
+        pts = morris_design(study.names, 0, study.header["seed"], rd)
+        for pt in pts:
+            pt["params"] = params.from_unit(pt["unit"], mapper, study.names, specs)
+        study.run(pts, workers, log, f"round {rd['round']}")
+
+
+def early_stop_rounds(study: Study, specs: dict, mapper: str, r: int, threshold: float, workers: int | None,
+                      log=print) -> None:
+    """After the full trajectories, the rest of the r as rounds of one trajectory each, every one moving the
+    parameters still moved by the last (all of them at first) but those now decided influential: a number or a choice
+    among three or more whose μ* interval lies above the threshold (see the module's Early stop). A parameter stopped
+    stays stopped, also when the study is resumed (the rounds keep which were moved)."""
+    while True:
+        _run_rounds(study, specs, mapper, workers, log)
+        early = [rd for rd in study.rounds() if rd.get("early")]
+        moving = list(early[-1]["names"]) if early else list(study.names)
+        counts = trajectory_counts(study)
+        done = min(counts[n] for n in moving) if moving else r
+        if done >= r:
+            return
+        df = screening_table(study, threshold)
+        decided = set(df.loc[(df["class"] == "influential") & (df["ci_low"] >= threshold), "parameter"])
+        stop = [n for n in moving if n in decided and not two_way(specs[n])]
+        keep = [n for n in moving if n not in stop]
+        if stop:
+            log(f"[{_stamp()}] early stop after {done} trajectories: {', '.join(stop)} influential (μ* interval above "
+                f"{threshold}), moved no more")
+        if not keep:
+            return
+        rd = study.add_round(keep, 1, early=True)
+        log(f"[{_stamp()}] round {rd['round']}: trajectory {done + 1} of {r}, moving {len(keep)} of "
+            f"{len(study.names)} ({len(keep) + 1} runs)")
+
+
 def more_trajectories(study: Study, specs: dict, mapper: str, r: int, max_trajectories: int, threshold: float,
                       workers: int | None, log=print) -> None:
     """Rounds of more trajectories for the parameters that need them: run the rounds planned before (a stopped one
@@ -440,11 +492,7 @@ def more_trajectories(study: Study, specs: dict, mapper: str, r: int, max_trajec
     only those parameters, run it, and classify again. A parameter's class only changes when it is moved again, so a
     decided one stays decided."""
     while True:
-        for rd in study.rounds():
-            pts = morris_design(study.names, 0, study.header["seed"], rd)
-            for pt in pts:
-                pt["params"] = params.from_unit(pt["unit"], mapper, study.names, specs)
-            study.run(pts, workers, log, f"round {rd['round']}")
+        _run_rounds(study, specs, mapper, workers, log)
         counts = trajectory_counts(study)
         df = screening_table(study, threshold)
         need = set(df.loc[df["class"].isin(NEEDS_MORE), "parameter"])
@@ -664,9 +712,19 @@ def print_screening(df: pd.DataFrame, study: Study, threshold: float, digits: in
     k = len(study.names)
     print(f"\nScreening: {study.mapper} on {study.header['dem']}, {len(study.sites)} sites, {k} parameters, {r} Morris "
           f"trajectories ({r * (k + 1)} runs)")
+    early = [rd for rd in study.rounds() if rd.get("early")]
+    if early:
+        moving, stops = list(study.names), []
+        for i, rd in enumerate(early):
+            stops += [f"{n} after {r + i}" for n in moving if n not in rd["names"]]
+            moving = rd["names"]
+        print(f"  then {len(early)} more one at a time with the early stop "
+              f"({sum(len(rd['names']) + 1 for rd in early)} runs); moved no more once influential: "
+              f"{', '.join(stops) or 'none'}")
     for rd in study.rounds():
-        print(f"  round {rd['round']}: {rd['trajectories']} more trajectories of the {len(rd['names'])} that needed "
-              f"them ({rd['trajectories'] * (len(rd['names']) + 1)} runs)")
+        if not rd.get("early"):
+            print(f"  round {rd['round']}: {rd['trajectories']} more trajectories of the {len(rd['names'])} that "
+                  f"needed them ({rd['trajectories'] * (len(rd['names']) + 1)} runs)")
     print(f"effect = change in the sites' mean MCC when a parameter rises by 2/3 of its range (a switch: turned on); "
           f"threshold {threshold}")
     print(f"site μ* = a site's mean |change in MCC|; moved = sites a step changes by {threshold} or more (up/down), "
@@ -778,8 +836,8 @@ def print_summary(df: pd.DataFrame, res: dict | None, threshold: float, counts: 
     digits = 2
     # Rules (Ricky): every candidate but the negligible is calibrated (2026-11-23), except a switch the screen finds
     # clearly better one way, which is fixed at that value (2026-11-30). All stay screening candidates.
-    print(f"\nWhat to do (calibrate every candidate but the negligible; a switch clearly better one way is fixed at that "
-          f"value; all stay screened)")
+    print("\nWhat to do (calibrate every candidate but the negligible; a switch clearly better one way is fixed at that "
+          "value; all stay screened)")
     print(f"  calibrate (optimize: true)                        {len(search)}: {', '.join(search) or '—'}")
     print(f"  leave at default (optimize: false)                {len(neg) + len(fixed_sw)}: "
           f"{len(neg)} negligible (μ* and site μ* intervals below {threshold}): {', '.join(neg) or '—'}")
@@ -826,7 +884,7 @@ def run(mapper: str, name: str | None = None, trajectories: int = 20, seed: int 
         stage: str = "both", only: list[str] | None = None, identify: list[str] | None = None,
         reference: str | None = None, step: float = 0.1, gamma_crit: float = 5.0, prefer: list[str] | None = None,
         site_list: list[str] | None = None, workers: int | None = None, dry_run: bool = False,
-        digits: int = 2, max_trajectories: int = 60, log=None) -> None:
+        digits: int = 2, max_trajectories: int = 60, log=None, early_stop: int | None = None) -> None:
     from . import sites
     log = log or (lambda *x: print(*x, flush=True))
     S = settings.current()
@@ -844,6 +902,9 @@ def run(mapper: str, name: str | None = None, trajectories: int = 20, seed: int 
         print(f"{len(names)} candidates for {mapper} on {S.dem} ({len(site_list)} sites); {trajectories} trajectories "
               f"= {trajectories * (len(names) + 1)} runs, then about {2 * len(names) + 1} or fewer for the "
               f"collinearity test")
+        if early_stop and early_stop < trajectories:
+            print(f"early stop: after {early_stop} trajectories, each further one moves only the parameters not yet "
+                  f"decided influential (switches and two-way choices always), so fewer runs than that")
         if max_trajectories > trajectories:
             print(f"then, while some are undecided, rounds of {trajectories} more trajectories that move only those, "
                   f"until each has {max_trajectories}: a round costs {trajectories} × (undecided + 1) runs, at most "
@@ -857,10 +918,18 @@ def run(mapper: str, name: str | None = None, trajectories: int = 20, seed: int 
     study = Study(mapper, name, header)
     log(f"study {study.path}")
     if stage in ("both", "screen"):
-        design = morris_design(names, trajectories, seed)
+        full = trajectories
+        if early_stop:
+            full = min(early_stop, trajectories)
+            if not any(rd.get("early") for rd in study.rounds()):
+                # the full trajectories a study run before without the early stop has already count as they are
+                full = max(full, min(complete_trajectories(study), trajectories))
+        design = morris_design(names, full, seed)
         for pt in design:
             pt["params"] = params.from_unit(pt["unit"], mapper, names, specs)
         study.run(design, workers, log, "screening")
+        if early_stop:
+            early_stop_rounds(study, specs, mapper, trajectories, threshold, workers, log)
         more_trajectories(study, specs, mapper, trajectories, max_trajectories, threshold, workers, log)
     screened = complete_trajectories(study) > 0
     if not screened and not (stage == "identify" and identify):

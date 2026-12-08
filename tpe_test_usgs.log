@@ -1,1 +1,12 @@
 === 2026-12-06 20:05:22 waiting for /home/ricky/site_evaluation/dem_pipeline_calib_1204.log to log all: done
+=== 2026-12-07 19:35:22 tpetest_explore (try 1)
+=== 2026-12-07 23:46:00 tpetest_explore done (exit 0)
+=== 2026-12-07 23:46:00 tpetest_control (try 1)
+=== 2026-12-08 02:54:52 tpetest_control done (exit 0)
+=== 2026-12-08 02:54:52 tpetest_restart2 (try 1)
+=== 2026-12-08 05:30:21 tpetest_restart2 done (exit 0)
+=== 2026-12-08 05:30:21 tpetest_restart3 (try 1)
+=== 2026-12-08 06:35:11 tpetest_restart3 done (exit 0)
+=== 2026-12-08 06:35:11 tpetest_restart4 (try 1)
+=== 2026-12-08 08:55:33 tpetest_restart4 done (exit 0)
+=== 2026-12-08 08:55:33 all: done

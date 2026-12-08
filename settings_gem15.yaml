@@ -79,15 +79,15 @@ dem:
 # Manning's n of each ESA WorldCover class (the table nencarta hands ARC)
 # ---------------------------------------------------------------------------------------------------------------------
 mannings_n:
-  n_tree:     {class: 10, label: Tree Cover, value: 0.12, optimize: true, range: [0.065, 0.4], log: true}   # GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.01, site μ* 0.01
+  n_tree:     {class: 10, label: Tree Cover, value: 0.12, optimize: true, range: [0.065, 0.4], log: true}   # GEM15 screen 2026-12-03: undecided, μ* 0.01, site μ* 0.01; GEM15 kernel screen 2026-11-28: trades sites, μ* 0.01, site μ* 0.01
   n_shrub:    {class: 20, label: Shrubland, value: 0.05, optimize: false, range: [0.035, 0.4], log: true, screen: false}   # nearly absent: 14 benchmark-flooded cells at 2 of the 85 sites
-  n_grass:    {class: 30, label: Grassland, value: 0.03, optimize: false, range: [0.025, 0.4], log: true}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
-  n_crop:     {class: 40, label: Cropland, value: 0.035, optimize: false, range: [0.02, 0.5], log: true}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  n_urban:    {class: 50, label: Builtup, value: 0.075, optimize: false, range: [0.01, 0.5], log: true}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  n_bare:     {class: 60, label: Bare, value: 0.03, optimize: false, range: [0.01, 0.13], log: true}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  n_grass:    {class: 30, label: Grassland, value: 0.03, optimize: false, range: [0.025, 0.4], log: true}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  n_crop:     {class: 40, label: Cropland, value: 0.035, optimize: false, range: [0.02, 0.5], log: true}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  n_urban:    {class: 50, label: Builtup, value: 0.075, optimize: false, range: [0.01, 0.5], log: true}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  n_bare:     {class: 60, label: Bare, value: 0.03, optimize: false, range: [0.01, 0.13], log: true}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   n_snow:     {class: 70, label: SnowIce, value: 0.03, optimize: false, range: [0.01, 0.03], log: true, screen: false}   # absent: no cell at any of the 85 sites
   # The channel: ARC gives the stream cells and the channel between its banks the water class's n.
-  n_water:    {class: 80, label: Water, value: 0.03, optimize: true, range: [0.01, 0.075], log: true}   # GEM15 screen 2026-12-06: influential, μ* 0.02, site μ* 0.07; GEM15 kernel screen 2026-12-06: influential, μ* 0.04, site μ* 0.07
+  n_water:    {class: 80, label: Water, value: 0.03, optimize: true, range: [0.01, 0.075], log: true}   # GEM15 screen 2026-12-03: influential, μ* 0.02, site μ* 0.05; GEM15 kernel screen 2026-11-28: influential, μ* 0.02, site μ* 0.05
   n_wetland:  {class: 90, label: Emergent_Herb_Wet, value: 0.1, optimize: false, range: [0.05, 0.15], log: true, screen: false}   # nearly absent: 0.14% of the benchmark flood area (2.4% at most at a site)
   n_mangrove: {class: 95, label: Mangroves, value: 0.1, optimize: false, range: [0.08, 0.2], log: true, screen: false}   # absent: no cell at any of the 85 sites
   n_moss:     {class: 100, label: MossLichen, value: 0.035, optimize: false, range: [0.025, 0.05], log: true, screen: false}   # absent: no cell at any of the 85 sites
@@ -99,21 +99,21 @@ derived:
   # Cross-section rotation. ARC turns each cross section by 0, ±interval, ... up to ±Degree_Manip/2 to find where the
   # valley is narrowest. On: Degree_Manip = 2 × rot_half_width, Degree_Interval = rot_half_width / rot_steps.
   # Off: Degree_Manip 0, Degree_Interval 1.
-  rotate:          {value: true, optimize: {fldpln: true, kernel: false}}   # GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
-  rot_half_width:  {value: 3.0, optimize: true, range: [0.5, 45.0], when: rotate}   # degrees; GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01
-  rot_steps:       {value: 2, optimize: false, range: [1, 8], when: rotate}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  rotate:          {value: true, optimize: true}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: undecided (sites), μ* 0.00, site μ* 0.01
+  rot_half_width:  {value: 3.0, optimize: true, range: [0.5, 45.0], when: rotate}   # degrees; GEM15 screen 2026-12-03: trades sites, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
+  rot_steps:       {value: 2, optimize: false, range: [1, 8], when: rotate}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
 
   # Depth-varying n: n(h) = n × (1 + (dvn_shallow − 1) / (1 + k h)), with dvn_L = (dvn_shallow − 1) / k the depth
   # scale (m). On: Depth_Varying_N true, shallow_factor = dvn_shallow, deep_factor 1, k_decay = (dvn_shallow − 1) / dvn_L.
   # Off: Depth_Varying_N false (and the other three left out).
-  dvn:             {value: false, optimize: true}   # GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01
-  dvn_shallow:     {value: 2.0, optimize: {fldpln: true, kernel: false}, range: [1.0, 10.0], log: true, when: dvn}   # GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  dvn_L:           {value: 0.16666666666666666, optimize: true, range: [0.02, 2.0], log: true, when: dvn}   # GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.01, site μ* 0.01
+  dvn:             {value: false, optimize: {fldpln: true, kernel: false}}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  dvn_shallow:     {value: 2.0, optimize: true, range: [1.0, 10.0], log: true, when: dvn}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: undecided (sites), μ* 0.00, site μ* 0.01
+  dvn_L:           {value: 0.16666666666666666, optimize: {fldpln: true, kernel: false}, range: [0.02, 2.0], log: true, when: dvn}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
 
   # The channel depth's drainage-area power law. On: coefficient_depth and exponent_depth from the two lines below
   # (depth m = coefficient × area_km2 ^ exponent; nencarta's former law), which set the bathymetry's depth instead of
   # the bankfull flow. Off: both left out.
-  power_depth:            {value: false, optimize: true}   # GEM15 screen 2026-12-06: influential, μ* 0.02, site μ* 0.05; GEM15 kernel screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02
+  power_depth:            {value: false, optimize: true}   # GEM15 screen 2026-12-03: influential, μ* 0.02, site μ* 0.05; GEM15 kernel screen 2026-11-28: influential, μ* 0.02, site μ* 0.03
   depth_law_coefficient:  {value: 0.27, optimize: false, log: true, when: power_depth}
   depth_law_exponent:     {value: 0.21, optimize: false, when: power_depth}
 
@@ -125,8 +125,8 @@ derived:
   # 1200 m is half the median reach. Reach lengths at these sites (2026-11-12, 2401 reaches): median 2.5 km,
   # quartiles 1.3-4.3 km, 2.5th percentile 0.2 km.
   # Gen_Slope_Dist is used by every Stream_Slope_Method but end_points, which takes each reach's end points.
-  Gen_Slope_Dist_m: {value: {usgs: 90.0, gem15: 135.0, other: 270.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell, when: {Stream_Slope_Method: [local_average, local_average_corrected, reach_average, local_fit]}}   # GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02; GEM15 kernel screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02
-  Gen_Dir_Dist_m:   {value: {usgs: 90.0, gem15: 135.0, other: 270.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell}   # GEM15 screen 2026-12-06: trades sites, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01
+  Gen_Slope_Dist_m: {value: {usgs: 90.0, gem15: 135.0, other: 270.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell, when: {Stream_Slope_Method: [local_average, local_average_corrected, reach_average, local_fit]}}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: undecided (sites), μ* 0.00, site μ* 0.01
+  Gen_Dir_Dist_m:   {value: {usgs: 90.0, gem15: 135.0, other: 270.0}, optimize: true, range: [10.0, 1200.0], log: true, step: cell}   # GEM15 screen 2026-12-03: trades sites, μ* 0.00, site μ* 0.02; GEM15 kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
 
 # ---------------------------------------------------------------------------------------------------------------------
 # nencarta. These shape the cached preprocessing, so they can't be optimized: change one, then `site-eval prepare`.
@@ -256,17 +256,17 @@ arc:
   Low_Spot_Range: {value: 0, optimize: false, range: [0, 5], screen: false}
   # Kept fixed (Ricky) until 2026-11-23; searched on GEM15: its screen trades sites, and every screened candidate but
   # the negligible is optimized (Ricky, 2026-11-23).
-  Stream_Slope_Method: {value: "local_average_corrected", optimize: true, choices: ["local_average", "local_average_corrected", "reach_average", "end_points", "local_fit"]}   # GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.03; GEM15 kernel screen 2026-12-06: trades sites, μ* 0.01, site μ* 0.02
+  Stream_Slope_Method: {value: "local_average_corrected", optimize: true, choices: ["local_average", "local_average_corrected", "reach_average", "end_points", "local_fit"]}   # GEM15 screen 2026-12-03: trades sites, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: trades sites, μ* 0.00, site μ* 0.01
   # The percentiles of a reach's slopes reach_average and local_average_corrected work between (ARC's 5/95; nencarta's 25/75).
   Slope_Low_Percentile: {value: 5, screen: false, when: {Stream_Slope_Method: [reach_average, local_average_corrected]}} # These just filter outliers, should not need calibration
   Slope_High_Percentile: {value: 95, screen: false, when: {Stream_Slope_Method: [reach_average, local_average_corrected]}} # These just filter outliers, should not need calibration
   # Overbanks from lines square to the valley, at the valley's slope (kept fixed, Ricky).
-  Valley_Sections: {value: false, optimize: false}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
-  Valley_Dir_Widths: {value: 16.0, optimize: false, range: [4.0, 40.0], when: Valley_Sections}   # channel widths each way for the valley's direction; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  Valley_Dir_Dist: {value: 40, optimize: false, range: [4, 240], when: Valley_Sections}           # cells each way, where a reach has no width; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  Subcell_Channels: {value: false, optimize: false}   # rebuild channels under 10 cells across below the cell scale; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  Drop_Edge_Sections: {value: false, optimize: false}    # drop cross sections whose water reaches the raster's edge; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
-  Edge_Margin: {value: 0.0, optimize: false, range: [0.0, 500.0], when: Drop_Edge_Sections}   # metres; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  Valley_Sections: {value: false, optimize: {fldpln: true, kernel: false}}   # GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  Valley_Dir_Widths: {value: 16.0, optimize: false, range: [4.0, 40.0], when: Valley_Sections}   # channel widths each way for the valley's direction; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  Valley_Dir_Dist: {value: 40, optimize: false, range: [4, 240], when: Valley_Sections}           # cells each way, where a reach has no width; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  Subcell_Channels: {value: false, optimize: false}   # rebuild channels under 10 cells across below the cell scale; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
+  Drop_Edge_Sections: {value: false, optimize: false}    # drop cross sections whose water reaches the raster's edge; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  Edge_Margin: {value: 0.0, optimize: false, range: [0.0, 500.0], when: Drop_Edge_Sections}   # metres; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   Manual_Cross_Sections_File: {value: null}       # cross sections to use instead of sampling the DEM
 
   # --- Roughness and discharge ---
@@ -279,20 +279,20 @@ arc:
   slope_adjustment_factor: {value: 1.0, optimize: false, range: [0.5, 2.0], log: true, screen: false} # This is just a knob on manning's n, should not need calibration
   # Water surfaces by the standard-step method along the network, not each section's normal depth. Kept on and
   # unscreened until 2026-12-04; now screened on and off from ARC's default, off (Ricky 2026-12-04).
-  Standard_Step: {value: {fldpln: false, kernel: true}, optimize: {fldpln: true, kernel: false}}   # GEM15 screen 2026-12-06: influential, μ* 0.02, site μ* 0.06; GEM15 kernel screen 2026-12-06: influential, μ* 0.03, site μ* 0.06, true clearly better (+0.03, interval 0.02-0.04): fixed
-  Standard_Step_Eddy_Length: {value: 300.0, optimize: true, range: [0.0, 1000.0], when: Standard_Step}   # metres downstream for the eddy loss; GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02; GEM15 kernel screen 2026-12-06: undecided, μ* 0.01, site μ* 0.01
+  Standard_Step: {value: false, optimize: false}
+  Standard_Step_Eddy_Length: {value: 300.0, optimize: true, range: [0.0, 1000.0], when: Standard_Step}   # metres downstream for the eddy loss; GEM15 screen 2026-12-03: undecided, μ* 0.01, site μ* 0.02; GEM15 kernel screen 2026-11-28: undecided (sites), μ* 0.00, site μ* 0.01
 
   # --- Bathymetry ---
   # true: the banks are the bank tops and the bankfull flow fills the channel to them; false: the DEM's water surface
   # carries the baseflow. Sets nencarta's specified_bathyflow_field (bankfull or baseflow). Default ARC's false
   # (tool defaults, Ricky 2026-12-04; true from 2026-11-10).
-  Bathy_Use_Banks: {value: false, optimize: true}   # GEM15 screen 2026-12-06: influential, μ* 0.02, site μ* 0.06; GEM15 kernel screen 2026-12-06: influential, μ* 0.03, site μ* 0.05
-  Bathy_Trap_H: {value: 0.2, optimize: true, range: [0.0, 0.5]}   # trapezoid side share of the top width; GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.01, site μ* 0.01
-  Bathy_Smooth_Banks: {value: true, optimize: true}     # smooth each reach's channel widths and bank elevations; GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.03; GEM15 kernel screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02
-  Bathy_Smooth_Bed: {value: null, choices: [true, false], optimize: false}   # false: what ARC's null gives with Standard_Step on (null: off with Standard_Step or Bathy_Use_Banks), explicit since 2026-11-25 so a defaults trial can be enqueued; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  Bathy_Use_Banks: {value: false, optimize: true}   # GEM15 screen 2026-12-03: influential, μ* 0.03, site μ* 0.08; GEM15 kernel screen 2026-11-28: influential, μ* 0.03, site μ* 0.06
+  Bathy_Trap_H: {value: 0.2, optimize: {fldpln: true, kernel: false}, range: [0.0, 0.5]}   # trapezoid side share of the top width; GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
+  Bathy_Smooth_Banks: {value: true, optimize: {fldpln: false, kernel: true}}     # smooth each reach's channel widths and bank elevations; GEM15 screen 2026-12-03: influential, μ* 0.03, site μ* 0.05, true clearly better (+0.03, interval 0.02-0.04): fixed; GEM15 kernel screen 2026-11-28: influential, μ* 0.03, site μ* 0.04
+  Bathy_Smooth_Bed: {value: null, choices: [true, false], optimize: false}   # false: what ARC's null gives with Standard_Step on (null: off with Standard_Step or Bathy_Use_Banks), explicit since 2026-11-25 so a defaults trial can be enqueued; GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
   # Hold the bed to ±0.5 m per m. ARC applies it only while it smooths the bed (arc/pipeline.py), so it depends on
   # Bathy_Smooth_Bed, not on Standard_Step or Bathy_Use_Banks directly. ARC's own default is true.
-  Bathy_Bed_Cap: {value: true, optimize: false, when: Bathy_Smooth_Bed}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  Bathy_Bed_Cap: {value: true, optimize: false, when: Bathy_Smooth_Bed}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.00
   # With Bathy_Use_Banks only: a cross section without banks of its own and with less baseflow (m3/s) than this carries
   # it at its stream cell's level. ARC's default (Ricky, 2026-10-28).
   Bathy_Bankless_Max_Baseflow: {value: 20.0, optimize: false, range: [0.0, 100.0], when: Bathy_Use_Banks, screen: false} # none of our sites hit this
@@ -322,16 +322,16 @@ curve2flood:
   Make_Output_GPKG: {value: false}                # also write the flood extent as polygons
   compression: {value: None}                      # the maps' compression (default LZW)
   # Always flood the stream cells and the land cover's water cells (on since 2026-11-11: +0.004 FLDPLN, +0.002 kernel).
-  Flood_WaterLC_and_STRM_Cells: {value: true, optimize: false}   # GEM15 screen 2026-12-06: influential, μ* 0.02, site μ* 0.02, true clearly better (+0.02, interval 0.01-0.02): fixed; GEM15 kernel screen 2026-12-06: influential, μ* 0.02, site μ* 0.02, true clearly better (+0.02, interval 0.01-0.02): fixed
-  Flood_Bathy_Mask: {value: false, optimize: false}    # always flood the water mask's cells; GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
+  Flood_WaterLC_and_STRM_Cells: {value: false, optimize: {fldpln: false, kernel: true}}   # GEM15 screen 2026-12-03: influential, μ* 0.01, site μ* 0.01, true clearly better (+0.01, interval 0.01-0.02): fixed; GEM15 kernel screen 2026-11-28: undecided, μ* 0.01, site μ* 0.01
+  Flood_Bathy_Mask: {value: false, optimize: {fldpln: true, kernel: false}}    # always flood the water mask's cells; GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01; GEM15 kernel screen 2026-11-28: negligible, μ* 0.00, site μ* 0.01
 
   # --- Kernel-weighted mapper ---
-  TW_MultFact: {value: 1.5, optimize: true, range: [0.1, 10.0], log: true, mapper: kernel}   # multiplies every top width; GEM15 kernel screen 2026-12-06: influential, μ* 0.06, site μ* 0.08
-  TopWidthPlausibleLimit: {value: 6000.0, optimize: true, range: [300.0, 10000.0], log: true, mapper: kernel}   # widest top width (m); GEM15 kernel screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01
+  TW_MultFact: {value: 1.5, optimize: true, range: [0.1, 10.0], log: true, mapper: kernel}   # multiplies every top width; GEM15 kernel screen 2026-11-28: influential, μ* 0.04, site μ* 0.07
+  TopWidthPlausibleLimit: {value: 6000.0, optimize: true, range: [300.0, 10000.0], log: true, mapper: kernel}   # widest top width (m); GEM15 kernel screen 2026-11-28: trades sites, μ* 0.01, site μ* 0.02
   LocalFloodOption: {value: false, optimize: false, mapper: kernel, screen: false}   # a stream cell's water reaches only cells connected to it. This method does not matter and does not work right
 
   # --- FLDPLN mapper ---
-  FLDPLN_Min_Flood_Depth: {value: 0.01, optimize: true, range: [0.001, 1.0], log: true, mapper: fldpln}   # shallowest water (m) that floods a cell; GEM15 screen 2026-12-06: undecided, μ* 0.01, site μ* 0.02
+  FLDPLN_Min_Flood_Depth: {value: 0.01, optimize: true, range: [0.001, 1.0], log: true, mapper: fldpln}   # shallowest water (m) that floods a cell; GEM15 screen 2026-12-03: undecided, μ* 0.01, site μ* 0.03
 
   # --- Multi-point interpolation mapper (not run by site-eval) ---
   MPI_TopWidth_Threshold_m: {value: 200.0, mapper: multipoint}
@@ -368,15 +368,15 @@ curve2flood:
 fldpln_library:
   # Head (m) a spill loses per pixel down its path: 0.01 per 30 m cell on FABDEM (Ricky, 2026-10-22), the same
   # 0.33 m/km on 10 m lidar and 15 m GEM15.
-  spill_decay: {value: 0.0, optimize: false, range: [0.0, 0.1], mapper: fldpln}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
-  solver: {value: "iterative", optimize: false, choices: ["iterative", "exact"], mapper: fldpln}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.01
+  spill_decay: {value: 0.0, optimize: false, range: [0.0, 0.1], mapper: fldpln}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.01
+  solver: {value: "iterative", optimize: false, choices: ["iterative", "exact"], mapper: fldpln}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.01
   # Iterative solver: the least depth (m) a flooded pixel counts as when deciding where a spill stops.
-  fldmn: {value: 0.1, optimize: false, range: [0.01, 1.0], log: true, mapper: fldpln, when: {solver: iterative}}   # GEM15 screen 2026-12-06: negligible, μ* 0.00, site μ* 0.00
+  fldmn: {value: 0.1, optimize: false, range: [0.01, 1.0], log: true, mapper: fldpln, when: {solver: iterative}}   # GEM15 screen 2026-12-03: negligible, μ* 0.00, site μ* 0.00
   dh: {value: 0.5, optimize: true, range: [0.1, 1.0], step: 0.25, mapper: fldpln, when: {solver: iterative}, screen: false}   # depth step of the iterative solver (m)
   fldmx: {value: 25.0, optimize: false, mapper: fldpln, screen: false}        # largest depth to flood to (m). This is just a limit, we do not need to move it
-  iterative_spill: {value: false, optimize: true, mapper: fldpln, when: {solver: iterative, dem.name: [usgs, gem15]}}   # keep spilling until the floodplain stops growing; GEM15 screen 2026-12-06: undecided (sites), μ* 0.01, site μ* 0.01
-  max_reach_length: {value: 5000.0, optimize: true, range: [500.0, 20000.0], log: true, mapper: fldpln}   # longest segment (m); GEM15 screen 2026-12-06: trades sites, μ* 0.01, site μ* 0.02
-  max_profile_deviation: {value: 1.0, optimize: true, range: [0.1, 5.0], log: true, mapper: fldpln}       # cut reaches where the bed bends more than this (m); GEM15 screen 2026-12-06: undecided (sites), μ* 0.00, site μ* 0.01
+  iterative_spill: {value: false, optimize: true, mapper: fldpln, when: {solver: iterative, dem.name: [usgs, gem15]}}   # keep spilling until the floodplain stops growing; GEM15 screen 2026-12-03: trades sites, μ* 0.01, site μ* 0.01
+  max_reach_length: {value: 5000.0, optimize: true, range: [500.0, 20000.0], log: true, mapper: fldpln}   # longest segment (m); GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01
+  max_profile_deviation: {value: 1.0, optimize: true, range: [0.1, 5.0], log: true, mapper: fldpln}       # cut reaches where the bed bends more than this (m); GEM15 screen 2026-12-03: undecided (sites), μ* 0.00, site μ* 0.01
   max_cells_per_segment: {value: null, mapper: fldpln, when: {solver: exact}, screen: false}   # most rows a segment may contribute. For exact solver, to avoid memory, not a thing to calibrate
   global_max_wse: {value: 0.0, mapper: fldpln}           # highest water surface allowed (0: no limit).
   bg: {value: -9999, mapper: fldpln}                     # no-data value of the filled DEM
